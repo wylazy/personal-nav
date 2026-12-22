@@ -1,0 +1,20 @@
+{{template "head" .}}
+{{template "nav" .}}
+<main class="wrap narrow">
+  <div class="page-head"><div><h1>导入导出</h1><div class="sub">备份导航数据，或从浏览器书签导入。</div></div><a class="btn" href="/">返回首页</a></div>
+  <section class="panel">
+    <h2>导出</h2>
+    <p class="muted">导出 JSON 包含链接、分类、搜索引擎和设置，不包含密码哈希与登录会话。</p>
+    <a class="btn primary" href="/export">下载 JSON 备份</a>
+  </section>
+  <section class="panel">
+    <h2>导入</h2>
+    <form method="post" action="/import" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <label>导入文件<input name="file" type="file" accept=".json,.html,.htm,application/json,text/html" required></label>
+      <label>导入方式<select name="mode"><option value="merge">合并导入（跳过重复网址）</option><option value="replace">覆盖导入（替换链接和分类）</option></select></label>
+      <div class="row"><button class="btn primary" type="submit">开始导入</button></div>
+    </form>
+  </section>
+</main>
+{{template "foot" .}}

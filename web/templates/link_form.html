@@ -1,0 +1,27 @@
+{{template "head" .}}
+{{template "nav" .}}
+<main class="wrap narrow">
+  <div class="page-head"><div><h1>{{if .IsNew}}添加链接{{else}}编辑链接{{end}}</h1><div class="sub">保存后返回导航首页。</div></div><a class="btn" href="/">返回首页</a></div>
+  <section class="panel">
+    <form method="post" action="{{if .IsNew}}/links{{else}}/links/{{.Link.ID}}{{end}}">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <label>网址
+        <span class="inline"><input name="url" value="{{.Link.URL}}" placeholder="https://example.com" required>
+        <button class="btn" type="submit" formaction="{{if .IsNew}}/links/metadata{{else}}/links/{{.Link.ID}}/metadata{{end}}" formnovalidate>自动获取</button></span>
+      </label>
+      <label>名称<input name="name" value="{{.Link.Name}}" placeholder="例如：我的云盘" required maxlength="100"></label>
+      <label>描述<textarea name="description" rows="3" placeholder="这个站点是做什么的">{{.Link.Description}}</textarea></label>
+      <div class="two">
+        <label>分类<select name="categoryId"><option value="">未分类</option>{{range .Categories}}<option value="{{.ID}}" {{if eq .ID $.Link.CategoryID}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+        <label>颜色<input name="color" type="color" value="{{if .Link.Color}}{{.Link.Color}}{{else}}#4f46e5{{end}}"></label>
+      </div>
+      <label>内网地址（可选）<input name="internalUrl" value="{{.Link.InternalURL}}" placeholder="http://192.168.1.10:8080"></label>
+      <label>标签（逗号分隔）<input name="tags" value="{{join .Link.Tags ", "}}" placeholder="云盘, 文件, drive"></label>
+      <label>别名 / 快捷词（逗号分隔）<input name="aliases" value="{{join .Link.Aliases ", "}}" placeholder="gh, mail, panel"></label>
+      <label>图标网址（可选）<input name="iconUrl" value="{{.Link.IconURL}}" placeholder="https://example.com/favicon.ico"></label>
+      <label class="check"><input name="pinned" type="checkbox" value="1" {{if .Link.Pinned}}checked{{end}}> 置顶显示</label>
+      <div class="row"><a class="btn" href="/">取消</a><button class="btn primary" type="submit">保存链接</button></div>
+    </form>
+  </section>
+</main>
+{{template "foot" .}}

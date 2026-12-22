@@ -1,0 +1,31 @@
+{{template "head" .}}
+{{template "nav" .}}
+<main class="wrap narrow">
+  <div class="page-head"><div><h1>设置</h1><div class="sub">外观、搜索引擎命令和账号安全。</div></div><a class="btn" href="/">返回首页</a></div>
+  <section class="panel">
+    <h2>站点设置</h2>
+    <form method="post" action="/settings">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <label>站点标题<input name="title" value="{{.Settings.Title}}" maxlength="50"></label>
+      <div class="two">
+        <label>主题<select name="theme"><option value="system" {{if eq .Settings.Theme "system"}}selected{{end}}>跟随系统</option><option value="light" {{if eq .Settings.Theme "light"}}selected{{end}}>浅色</option><option value="dark" {{if eq .Settings.Theme "dark"}}selected{{end}}>深色</option></select></label>
+        <label>布局<select name="density"><option value="comfortable" {{if eq .Settings.Density "comfortable"}}selected{{end}}>宽松</option><option value="compact" {{if eq .Settings.Density "compact"}}selected{{end}}>紧凑</option></select></label>
+      </div>
+      <label>默认地址模式<select name="addressMode"><option value="public" {{if eq .Settings.AddressMode "public"}}selected{{end}}>公网地址</option><option value="internal" {{if eq .Settings.AddressMode "internal"}}selected{{end}}>内网地址</option></select></label>
+      <label>搜索引擎命令<textarea name="searchEngines" rows="6" spellcheck="false">{{.EnginesText}}</textarea><small>每行：前缀|名称|网址模板，模板中用 {q} 表示关键词。</small></label>
+      <div class="row"><button class="btn primary" type="submit">保存设置</button></div>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>修改密码</h2>
+    <form method="post" action="/change-password">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <div class="two">
+        <label>当前密码<input name="currentPassword" type="password" autocomplete="current-password" required></label>
+        <label>新密码<input name="newPassword" type="password" autocomplete="new-password" minlength="8" required></label>
+      </div>
+      <div class="row"><button class="btn" type="submit">修改密码</button></div>
+    </form>
+  </section>
+</main>
+{{template "foot" .}}

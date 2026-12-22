@@ -1,0 +1,33 @@
+{{define "head"}}<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#4f46e5">
+  <meta name="csrf-token" content="{{.CSRFToken}}">
+  <title>{{.PageTitle}} · {{.Settings.Title}}</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body class="{{if eq .Settings.Theme "dark"}}dark{{end}}{{if eq .Settings.Density "compact"}} compact{{end}}" data-theme="{{.Settings.Theme}}">
+{{end}}
+{{define "nav"}}
+<header class="topbar">
+  <a class="brand" href="/">{{.Settings.Title}}</a>
+  <nav class="main-nav" aria-label="主导航">
+    <a href="/" {{if eq .ActiveNav "home"}}class="active"{{end}}>导航</a>
+    <a href="/links/new" {{if eq .ActiveNav "new"}}class="active"{{end}}>添加链接</a>
+    <a href="/categories" {{if eq .ActiveNav "categories"}}class="active"{{end}}>分类</a>
+    <a href="/import-export" {{if eq .ActiveNav "import"}}class="active"{{end}}>导入导出</a>
+    <a href="/settings" {{if eq .ActiveNav "settings"}}class="active"{{end}}>设置</a>
+  </nav>
+  <div class="top-actions">
+    <form method="post" action="/theme"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button class="btn" type="submit">深色/浅色</button></form>
+    <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{.CSRFToken}}"><button class="btn" type="submit">退出</button></form>
+  </div>
+</header>
+{{if .Flash}}<div class="notice success">{{.Flash}}</div>{{end}}
+{{if .Error}}<div class="notice error-box">{{.Error}}</div>{{end}}
+{{end}}
+{{define "foot"}}<script src="/assets/app.js"></script></body></html>{{end}}

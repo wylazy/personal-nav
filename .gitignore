@@ -1,0 +1,5 @@
+/private-nav
+/private-nav-*
+/data/
+*.tmp
+/dist/

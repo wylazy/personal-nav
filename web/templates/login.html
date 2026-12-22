@@ -1,0 +1,15 @@
+{{template "head" .}}
+<main class="auth-wrap">
+  <section class="auth-card">
+    <div class="logo">⌘</div>
+    <h1>{{if .SetupRequired}}创建管理员账号{{else}}登录{{.Settings.Title}}{{end}}</h1>
+    <p class="muted">{{if .SetupRequired}}首次使用，请设置单用户用户名和密码。{{else}}输入用户名和密码继续。{{end}}</p>
+    {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
+    <form method="post" action="{{if .SetupRequired}}/setup{{else}}/login{{end}}">
+      <label>用户名<input name="username" value="{{.Username}}" autocomplete="username" required maxlength="64"></label>
+      <label>密码<input name="password" type="password" autocomplete="{{if .SetupRequired}}new-password{{else}}current-password{{end}}" required minlength="8" maxlength="256"></label>
+      <button class="btn primary full" type="submit">{{if .SetupRequired}}创建并登录{{else}}登录{{end}}</button>
+    </form>
+  </section>
+</main>
+{{template "foot" .}}
