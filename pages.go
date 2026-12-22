@@ -33,21 +33,32 @@ type loginView struct {
 
 type linkView struct {
 	Link
-	CategoryName string
-	EffectiveURL string
-	FirstTag     string
-	Letter       string
-	SearchText   string
+	CategoryName   string
+	EffectiveURL   string
+	PublicURL      string
+	InternalURL    string
+	FirstTag       string
+	Letter         string
+	SearchText     string
+	Index          int
+	LastOpenedUnix int64
+	Hidden         bool
+}
+
+type tabView struct {
+	Value string
+	Label string
 }
 
 type homeView struct {
 	baseView
 	Links       []linkView
-	Tabs        []string
+	Tabs        []tabView
 	ActiveTab   string
 	Query       string
 	AddressMode string
 	EnginesJSON string
+	HasVisible  bool
 }
 
 type linkFormView struct {
@@ -290,9 +301,6 @@ func fuzzyMatch(text, query string) bool {
 func (a *App) handleHomePage(w http.ResponseWriter, r *http.Request) {
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	tab := r.URL.Query().Get("tab")
-	if tab == "" {
-		tab = "全部"
-	}
 	addressMode := r.URL.Query().Get("addressMode")
 
 	a.store.mu.Lock()
@@ -316,48 +324,43 @@ func (a *App) handleHomePage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	categoryNames := map[string]string{}
-	tabs := []string{"全部", "常用", "最近"}
+	tabs := []tabView{{Value: "all", Label: "全部"}, {Value: "frequent", Label: "常用"}, {Value: "recent", Label: "最近"}}
 	for _, c := range categories {
 		categoryNames[c.ID] = c.Name
-		tabs = append(tabs, c.Name)
-	}
-	if tab == "常用" {
-		sort.SliceStable(links, func(i, j int) bool {
-			if links[i].Pinned != links[j].Pinned {
-				return links[i].Pinned
-			}
-			if links[i].ClickCount != links[j].ClickCount {
-				return links[i].ClickCount > links[j].ClickCount
-			}
-			return links[i].SortOrder < links[j].SortOrder
-		})
-	} else if tab == "最近" {
-		filtered := make([]Link, 0)
-		for _, l := range links {
-			if !l.LastOpenedAt.IsZero() {
-				filtered = append(filtered, l)
-			}
+		tabs = append(tabs, tabView{Value: c.ID, Label: c.Name})
+		if tab == c.Name {
+			tab = c.ID
 		}
-		links = filtered
-		sort.SliceStable(links, func(i, j int) bool { return links[i].LastOpenedAt.After(links[j].LastOpenedAt) })
 	}
-
+	switch tab {
+	case "", "全部", "all":
+		tab = "all"
+	case "常用", "frequent":
+		tab = "frequent"
+	case "最近", "recent":
+		tab = "recent"
+	default:
+		if _, ok := categoryNames[tab]; !ok {
+			tab = "all"
+		}
+	}
+	// Render every link once. Category tabs then switch locally in the
+	// browser instead of requesting and re-rendering the whole page.
 	views := make([]linkView, 0, len(links))
-	for _, l := range links {
+	for index, l := range links {
 		categoryName := categoryNames[l.CategoryID]
 		if categoryName == "" {
 			categoryName = "未分类"
 		}
-		if tab != "全部" && tab != "常用" && tab != "最近" && categoryName != tab {
-			continue
-		}
 		searchText := strings.Join(append([]string{l.Name, l.Description, l.URL, l.InternalURL, categoryName}, append(l.Tags, l.Aliases...)...), " ")
-		if !fuzzyMatch(searchText, query) {
-			continue
+		publicURL := l.URL
+		internalURL := l.InternalURL
+		if internalURL == "" {
+			internalURL = publicURL
 		}
-		effective := l.URL
-		if addressMode == "internal" && l.InternalURL != "" {
-			effective = l.InternalURL
+		effective := publicURL
+		if addressMode == "internal" {
+			effective = internalURL
 		}
 		firstTag := ""
 		if len(l.Tags) > 0 {
@@ -369,12 +372,51 @@ func (a *App) handleHomePage(w http.ResponseWriter, r *http.Request) {
 		if runes := []rune(l.Name); len(runes) > 0 {
 			letter = string(runes[0])
 		}
-		views = append(views, linkView{Link: l, CategoryName: categoryName, EffectiveURL: effective, FirstTag: firstTag, Letter: letter, SearchText: strings.ToLower(searchText)})
+		hidden := !fuzzyMatch(searchText, query)
+		switch tab {
+		case "all", "frequent":
+		case "recent":
+			hidden = hidden || l.LastOpenedAt.IsZero()
+		default:
+			hidden = hidden || l.CategoryID != tab
+		}
+		var lastOpenedUnix int64
+		if !l.LastOpenedAt.IsZero() {
+			lastOpenedUnix = l.LastOpenedAt.Unix()
+		}
+		views = append(views, linkView{
+			Link: l, CategoryName: categoryName, EffectiveURL: effective,
+			PublicURL: publicURL, InternalURL: internalURL, FirstTag: firstTag,
+			Letter: letter, SearchText: strings.ToLower(searchText), Index: index,
+			LastOpenedUnix: lastOpenedUnix, Hidden: hidden,
+		})
+	}
+	if tab == "frequent" {
+		sort.SliceStable(views, func(i, j int) bool {
+			if views[i].Pinned != views[j].Pinned {
+				return views[i].Pinned
+			}
+			if views[i].ClickCount != views[j].ClickCount {
+				return views[i].ClickCount > views[j].ClickCount
+			}
+			return views[i].Index < views[j].Index
+		})
+	} else if tab == "recent" {
+		sort.SliceStable(views, func(i, j int) bool {
+			return views[i].LastOpenedUnix > views[j].LastOpenedUnix
+		})
 	}
 	enginesJSON, _ := json.Marshal(engines)
+	hasVisible := false
+	for _, view := range views {
+		if !view.Hidden {
+			hasVisible = true
+			break
+		}
+	}
 	view := homeView{
 		baseView: a.base(r, "导航", "home"), Links: views, Tabs: tabs, ActiveTab: tab,
-		Query: query, AddressMode: addressMode, EnginesJSON: string(enginesJSON),
+		Query: query, AddressMode: addressMode, EnginesJSON: string(enginesJSON), HasVisible: hasVisible,
 	}
 	renderPage(w, "home.html", view)
 }

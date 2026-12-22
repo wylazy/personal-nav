@@ -31,3 +31,5 @@ dialog::backdrop{background:rgba(0,0,0,.45)}.dialog-head{display:flex;justify-co
 .wrap.narrow{max-width:760px}.page-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:22px}.panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;margin-bottom:18px}.panel h2{margin-top:0}
 .card-link{display:block;color:var(--text);text-decoration:none}.card-actions form{margin:0}.card-actions a.icon-btn{display:grid;place-items:center;text-decoration:none}.inline-form{display:flex;gap:8px;align-items:center}.inline-form input{padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);min-width:0}.inline-form input:not(.small-input){flex:1}.small-input{width:90px}.grow{flex:1}
 @media(max-width:760px){.topbar{align-items:flex-start;flex-wrap:wrap}.main-nav{order:3;flex-basis:100%}.page-head{align-items:flex-start;flex-direction:column}.inline-form{flex-wrap:wrap}}
+
+[hidden]{display:none!important}

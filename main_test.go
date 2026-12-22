@@ -282,3 +282,44 @@ func TestLoginPageDoesNotLeakUsernameAndLegacyAssets(t *testing.T) {
 		t.Fatalf("asset cache-control = %q", rec.Header().Get("Cache-Control"))
 	}
 }
+
+func TestHomeRendersAllLinksForLocalCategorySwitching(t *testing.T) {
+	_, handler := testApp(t)
+	rec := request(t, handler, http.MethodPost, "/api/setup", `{"username":"admin","password":"correct horse battery staple"}`, nil, "")
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("setup status = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var setupResp map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &setupResp); err != nil {
+		t.Fatal(err)
+	}
+	csrf, _ := setupResp["csrfToken"].(string)
+	cookie := rec.Result().Cookies()[0]
+	for _, body := range []string{
+		`{"name":"WorkLink","url":"work.example.com","categoryId":"cat-work"}`,
+		`{"name":"LifeLink","url":"life.example.com","categoryId":"cat-life"}`,
+	} {
+		rec = request(t, handler, http.MethodPost, "/api/links", body, cookie, csrf)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create link status = %d body=%s", rec.Code, rec.Body.String())
+		}
+	}
+
+	// Even when one category is selected, the page carries every link so
+	// the browser can switch categories without another server request.
+	rec = request(t, handler, http.MethodGet, "/?tab=cat-work", "", cookie, "")
+	body := rec.Body.String()
+	for _, want := range []string{"WorkLink", "LifeLink", `data-tab="cat-work"`, `data-tab="cat-life"`, `data-category="cat-work"`, `data-category="cat-life"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("home page missing %q", want)
+		}
+	}
+	if !strings.Contains(body, "LifeLink") || !strings.Contains(body, "hidden") {
+		t.Fatalf("non-selected category link should be present but hidden")
+	}
+
+	rec = request(t, handler, http.MethodGet, "/assets/app.js", "", nil, "")
+	if !bytes.Contains(rec.Body.Bytes(), []byte("category switching is")) || !bytes.Contains(rec.Body.Bytes(), []byte("event.preventDefault()")) {
+		t.Fatalf("app.js must switch categories locally")
+	}
+}
