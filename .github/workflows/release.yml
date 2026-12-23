@@ -1,0 +1,129 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, for example v1.0.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Resolve and validate release tag
+        id: version
+        shell: bash
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-$GITHUB_REF_NAME}"
+
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid release tag '$tag'. Use a version such as v1.0.0 or v1.0.0-beta.1."
+            exit 1
+          fi
+
+          # A manual run must not publish binaries built from one commit
+          # under a tag that already points at another commit.
+          remote_tag_sha="$(git ls-remote origin "refs/tags/$tag^{}" | awk '{print $1}')"
+          if [[ -z "$remote_tag_sha" ]]; then
+            remote_tag_sha="$(git ls-remote origin "refs/tags/$tag" | awk '{print $1}')"
+          fi
+          if [[ -n "$remote_tag_sha" && "$remote_tag_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::Tag '$tag' already points to $remote_tag_sha, not $GITHUB_SHA. Run the workflow from that tag or choose a new version."
+            exit 1
+          fi
+
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [[ "$tag" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Vet and test
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Build Linux binaries
+        shell: bash
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+
+          for arch in amd64 arm64; do
+            GOOS=linux GOARCH="$arch" go build \
+              -trimpath \
+              -buildvcs=false \
+              -ldflags="-s -w -buildid=" \
+              -o "dist/private-nav-linux-$arch" \
+              .
+          done
+
+          chmod +x dist/private-nav-linux-amd64 dist/private-nav-linux-arm64
+          ./dist/private-nav-linux-amd64 -h >/dev/null
+
+          (
+            cd dist
+            sha256sum private-nav-linux-amd64 private-nav-linux-arm64 > SHA256SUMS.txt
+            sha256sum --check SHA256SUMS.txt
+          )
+
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+
+          assets=(
+            dist/private-nav-linux-amd64
+            dist/private-nav-linux-arm64
+            dist/SHA256SUMS.txt
+          )
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+          else
+            args=(
+              "$TAG"
+              "${assets[@]}"
+              --target "$GITHUB_SHA"
+              --title "$TAG"
+              --generate-notes
+            )
+            if [[ "$PRERELEASE" == "true" ]]; then
+              args+=(--prerelease)
+            fi
+            gh release create "${args[@]}"
+          fi
