@@ -1252,6 +1252,8 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /links/{id}/pin", a.requirePageAuth(a.handlePinLinkPage))
 	mux.HandleFunc("POST /links/{id}/check", a.requirePageAuth(a.handleCheckLinkPage))
 	mux.HandleFunc("GET /links/{id}/open", a.requirePageAuth(a.handleOpenLinkPage))
+	mux.HandleFunc("GET /bulk", a.requirePageAuth(a.handleBulkPage))
+	mux.HandleFunc("POST /bulk", a.requirePageAuth(a.handleBulkActionPage))
 	mux.HandleFunc("GET /categories", a.requirePageAuth(a.handleCategoriesPage))
 	mux.HandleFunc("POST /categories", a.requirePageAuth(a.handleCreateCategoryPage))
 	mux.HandleFunc("POST /categories/{id}", a.requirePageAuth(a.handleUpdateCategoryPage))

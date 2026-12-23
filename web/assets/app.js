@@ -23,6 +23,37 @@
     });
   });
 
+
+  const bulkForm = document.querySelector('#bulkForm');
+  if (bulkForm) {
+    const rows = [...document.querySelectorAll('.bulk-row')];
+    const checks = [...document.querySelectorAll('.bulk-check')];
+    const count = document.querySelector('#bulkSelectedCount');
+    const selectAll = document.querySelector('#bulkSelectAll');
+    const search = document.querySelector('#bulkSearch');
+    const category = document.querySelector('#bulkCategoryFilter');
+    const updateCount = () => { count.textContent = `已选 ${checks.filter((c) => c.checked).length} 个`; };
+    const applyBulkFilter = () => {
+      const q = (search?.value || '').trim().toLowerCase();
+      rows.forEach((row) => {
+        row.hidden = Boolean((q && !(row.dataset.search || '').includes(q)) || (category?.value && row.dataset.category !== category.value));
+      });
+    };
+    checks.forEach((check) => check.addEventListener('change', updateCount));
+    selectAll?.addEventListener('change', () => {
+      rows.filter((row) => !row.hidden).forEach((row) => { row.querySelector('.bulk-check').checked = selectAll.checked; });
+      updateCount();
+    });
+    search?.addEventListener('input', applyBulkFilter);
+    category?.addEventListener('change', applyBulkFilter);
+    bulkForm.addEventListener('submit', (event) => {
+      const selected = checks.filter((c) => c.checked).length;
+      if (!selected) { event.preventDefault(); alert('请先选择至少一个链接'); return; }
+      if (document.querySelector('#bulkAction')?.value === 'delete' && !confirm(`删除选中的 ${selected} 个链接？修改前状态会自动备份。`)) event.preventDefault();
+    });
+    applyBulkFilter(); updateCount();
+  }
+
   const input = document.querySelector('#searchInput');
   const form = document.querySelector('#searchForm');
   if (!input || !form) return;

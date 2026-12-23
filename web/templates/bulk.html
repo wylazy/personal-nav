@@ -1,0 +1,51 @@
+{{template "head" .}}
+{{template "nav" .}}
+<main class="wrap">
+  <div class="page-head"><div><h1>批量整理</h1><div class="sub">一次处理多个链接；提交前会自动备份当前数据。{{if .Duplicates}}检测到 {{.Duplicates}} 个重复网址链接。{{end}}</div></div><a class="btn" href="/">返回首页</a></div>
+
+  <form class="panel bulk-filter" method="get" action="/bulk">
+    <input id="bulkSearch" name="q" value="{{.Query}}" placeholder="按名称、网址、分类、标签或别名筛选">
+    <select id="bulkCategoryFilter" name="category">
+      <option value="">全部分类</option>
+      {{range .Categories}}<option value="{{.ID}}" {{if eq $.CategoryID .ID}}selected{{end}}>{{.Icon}} {{.Name}}</option>{{end}}
+    </select>
+    <button class="btn" type="submit">筛选</button>
+    <a class="btn" href="/bulk">清除</a>
+  </form>
+
+  <form id="bulkForm" method="post" action="/bulk">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <section class="panel bulk-toolbar">
+      <label class="check-label"><input id="bulkSelectAll" type="checkbox"> 全选当前可见链接</label>
+      <span id="bulkSelectedCount" class="muted">已选 0 个</span>
+      <select id="bulkAction" name="action" required>
+        <option value="">选择批量操作</option>
+        <option value="move">移动到分类</option>
+        <option value="add-tags">添加标签</option>
+        <option value="remove-tags">移除标签</option>
+        <option value="pin">置顶</option>
+        <option value="unpin">取消置顶</option>
+        <option value="health-on">开启服务状态检测</option>
+        <option value="health-off">关闭服务状态检测</option>
+        <option value="delete">删除链接</option>
+      </select>
+      <select name="categoryId">
+        <option value="">目标分类</option>
+        {{range .Categories}}<option value="{{.ID}}">{{.Icon}} {{.Name}}</option>{{end}}
+      </select>
+      <input name="tags" placeholder="标签，逗号分隔">
+      <button class="btn primary" type="submit">执行</button>
+    </section>
+
+    <section class="panel">
+      {{if .Links}}<div class="bulk-list">
+        {{range .Links}}<label class="bulk-row" data-search="{{.SearchText}}" data-category="{{.CategoryID}}">
+          <input class="bulk-check" type="checkbox" name="ids" value="{{.ID}}">
+          <span class="bulk-main"><strong>{{.Name}}</strong>{{if .Pinned}} <span class="pin">★</span>{{end}}{{if .Duplicate}} <span class="duplicate-badge">重复网址</span>{{end}}<small>{{.URL}}</small></span>
+          <span class="bulk-meta">{{.CategoryName}}{{if .Tags}} · {{join .Tags ", "}}{{end}}{{if .MonitorEnabled}} · 检测中{{end}}</span>
+        </label>{{end}}
+      </div>{{else}}<p class="muted">没有符合条件的链接。</p>{{end}}
+    </section>
+  </form>
+</main>
+{{template "foot" .}}
