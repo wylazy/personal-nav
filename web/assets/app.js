@@ -32,12 +32,31 @@
     const selectAll = document.querySelector('#bulkSelectAll');
     const search = document.querySelector('#bulkSearch');
     const category = document.querySelector('#bulkCategoryFilter');
-    const updateCount = () => { count.textContent = `已选 ${checks.filter((c) => c.checked).length} 个`; };
+    const updateCount = () => {
+      count.textContent = `已选 ${checks.filter((c) => c.checked).length} 个`;
+      if (selectAll) {
+        const visibleChecks = rows.filter((row) => !row.hidden).map((row) => row.querySelector('.bulk-check'));
+        const checkedVisible = visibleChecks.filter((c) => c.checked).length;
+        selectAll.checked = visibleChecks.length > 0 && checkedVisible === visibleChecks.length;
+        selectAll.indeterminate = checkedVisible > 0 && checkedVisible < visibleChecks.length;
+      }
+    };
     const applyBulkFilter = () => {
       const q = (search?.value || '').trim().toLowerCase();
+      const wantedCategory = category?.value === '__uncategorized__' ? '' : category?.value;
+      let visible = 0;
       rows.forEach((row) => {
-        row.hidden = Boolean((q && !(row.dataset.search || '').includes(q)) || (category?.value && row.dataset.category !== category.value));
+        row.hidden = Boolean((q && !(row.dataset.search || '').includes(q)) ||
+          (category?.value && row.dataset.category !== wantedCategory));
+        // A row filtered out of view must not stay selected: the form
+        // would otherwise submit (and e.g. delete) links the user can
+        // no longer see.
+        if (row.hidden) row.querySelector('.bulk-check').checked = false;
+        else visible++;
       });
+      const empty = document.querySelector('#bulkEmpty');
+      if (empty) empty.hidden = visible !== 0;
+      updateCount();
     };
     checks.forEach((check) => check.addEventListener('change', updateCount));
     selectAll?.addEventListener('change', () => {
@@ -46,6 +65,11 @@
     });
     search?.addEventListener('input', applyBulkFilter);
     category?.addEventListener('change', applyBulkFilter);
+    // Filtering is local; the GET form remains only as a no-JS fallback.
+    document.querySelector('#bulkFilter')?.addEventListener('submit', (event) => {
+      event.preventDefault();
+      applyBulkFilter();
+    });
     bulkForm.addEventListener('submit', (event) => {
       const selected = checks.filter((c) => c.checked).length;
       if (!selected) { event.preventDefault(); alert('请先选择至少一个链接'); return; }
@@ -82,6 +106,32 @@
     return allCards().filter((card) => !card.hidden);
   }
 
+  let selectedCard = null;
+  function setSelected(card, scroll = false) {
+    allCards().forEach((item) => item.classList.toggle('keyboard-selected', item === card));
+    selectedCard = card || null;
+    if (scroll && selectedCard) selectedCard.scrollIntoView({ block: 'nearest' });
+  }
+  function moveSelection(direction) {
+    const cards = visibleCards();
+    if (!cards.length) return;
+    let index = cards.indexOf(selectedCard);
+    if (index < 0) index = 0;
+    else if (direction === 'left') index = Math.max(0, index - 1);
+    else if (direction === 'right') index = Math.min(cards.length - 1, index + 1);
+    else {
+      const current = cards[index];
+      const rows = [...new Set(cards.map((card) => card.offsetTop))].sort((a, b) => a - b);
+      const rowIndex = rows.indexOf(current.offsetTop) + (direction === 'down' ? 1 : -1);
+      if (rowIndex < 0 || rowIndex >= rows.length) return;
+      const candidates = cards.filter((card) => card.offsetTop === rows[rowIndex]);
+      const target = candidates.reduce((best, card) =>
+        Math.abs(card.offsetLeft - current.offsetLeft) < Math.abs(best.offsetLeft - current.offsetLeft) ? card : best);
+      index = cards.indexOf(target);
+    }
+    setSelected(cards[index], true);
+  }
+
   function sortCards() {
     if (!grid) return;
     const cards = allCards();
@@ -113,6 +163,7 @@
       if (!card.hidden) visible++;
     });
     if (emptyState) emptyState.hidden = visible !== 0;
+    if (!selectedCard || selectedCard.hidden) setSelected(visibleCards()[0] || null);
     tabs.forEach((tab) => tab.classList.toggle('active', tab.dataset.tab === activeTab));
     if (tabInput) tabInput.value = activeTab;
     sortCards();
@@ -149,18 +200,45 @@
       window.open(url, '_blank', 'noopener');
       return;
     }
-    const first = visibleCards()[0];
-    if (first && input.value.trim()) {
+    const target = selectedCard && !selectedCard.hidden ? selectedCard : visibleCards()[0];
+    if (target && input.value.trim()) {
       event.preventDefault();
-      first.querySelector('.card-link')?.click();
+      target.querySelector('.card-link')?.click();
     }
   });
 
   addEventListener('keydown', (event) => {
+    const target = event.target;
+    const typing = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement || target?.isContentEditable;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-      event.preventDefault();
-      input.focus();
-      input.select();
+      event.preventDefault(); input.focus(); input.select(); return;
+    }
+    if (event.altKey && /^[1-9]$/.test(event.key)) {
+      const card = visibleCards()[Number(event.key) - 1];
+      if (card) { event.preventDefault(); setSelected(card, true); card.querySelector('.card-link')?.click(); }
+      return;
+    }
+    const arrows = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
+    if (arrows[event.key] && (!typing || target === input)) {
+      event.preventDefault(); moveSelection(arrows[event.key]); return;
+    }
+    if (event.key === 'Escape' && target === input) {
+      input.value = ''; applyFilters(true); input.blur(); return;
+    }
+    if (typing || event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    const vim = { h: 'left', l: 'right', k: 'up', j: 'down' };
+    if (vim[key]) { event.preventDefault(); moveSelection(vim[key]); }
+    else if (event.key === 'Enter' && selectedCard) { event.preventDefault(); selectedCard.querySelector('.card-link')?.click(); }
+    else if (event.key === '/' ) { event.preventDefault(); input.focus(); input.select(); }
+    else if (event.key === '?') { const help = document.querySelector('#shortcutHelp'); if (help) help.open = !help.open; }
+    else if (key === 'n') location.href = '/links/new';
+    else if (key === 'e' && selectedCard) location.href = `/links/${selectedCard.dataset.id}/edit`;
+    else if (event.key === '[' || event.key === ']') {
+      const index = tabs.findIndex((tab) => tab.dataset.tab === activeTab);
+      const next = tabs[(index + (event.key === ']' ? 1 : -1) + tabs.length) % tabs.length];
+      if (next) { activeTab = next.dataset.tab; applyFilters(true); }
     }
   });
 

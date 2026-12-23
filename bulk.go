@@ -3,14 +3,22 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
+	"time"
 )
+
+// uncategorizedFilter is the form value standing for links whose
+// CategoryID is empty, so "no category" stays distinct from
+// "no filter / no target chosen".
+const uncategorizedFilter = "__uncategorized__"
 
 type bulkLinkView struct {
 	Link
 	CategoryName string
 	SearchText   string
 	Duplicate    bool
+	Hidden       bool
 }
 
 type bulkView struct {
@@ -20,10 +28,33 @@ type bulkView struct {
 	Query      string
 	CategoryID string
 	Duplicates int
+	Visible    int
 }
 
+// normalizedURL canonicalizes a URL for duplicate detection: scheme and
+// host are case-insensitive, default ports and fragments do not make a
+// different page, and a trailing slash on the path is ignored. Path and
+// query case is preserved because servers may treat it as significant.
 func normalizedURL(raw string) string {
-	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(raw)), "/")
+	trimmed := strings.TrimSpace(raw)
+	parsed, err := url.Parse(trimmed)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return strings.TrimSuffix(strings.ToLower(trimmed), "/")
+	}
+	parsed.Scheme = strings.ToLower(parsed.Scheme)
+	parsed.Host = strings.ToLower(parsed.Host)
+	if (parsed.Scheme == "http" && parsed.Port() == "80") ||
+		(parsed.Scheme == "https" && parsed.Port() == "443") {
+		parsed.Host = parsed.Hostname()
+	}
+	parsed.Fragment = ""
+	parsed.RawFragment = ""
+	if len(parsed.Path) > 1 {
+		parsed.Path = strings.TrimSuffix(parsed.Path, "/")
+	} else if parsed.Path == "/" {
+		parsed.Path = ""
+	}
+	return parsed.String()
 }
 
 func (a *App) handleBulkPage(w http.ResponseWriter, r *http.Request) {
@@ -39,31 +70,51 @@ func (a *App) handleBulkPage(w http.ResponseWriter, r *http.Request) {
 	for _, link := range a.store.data.Links {
 		urlCounts[normalizedURL(link.URL)]++
 	}
+	// Render every link once, marking non-matching rows hidden, so the
+	// browser can widen or clear the filter locally without another
+	// server round trip (same approach as the home page).
 	links := []bulkLinkView{}
 	duplicates := 0
+	visible := 0
 	for _, link := range sortedLinks(a.store.data.Links) {
 		categoryName := categoryNames[link.CategoryID]
 		if categoryName == "" {
 			categoryName = "未分类"
 		}
-		searchText := strings.ToLower(strings.Join(append([]string{link.Name, link.Description, link.URL, categoryName}, append(link.Tags, link.Aliases...)...), " "))
+		searchText := strings.ToLower(searchTextWithPinyin(append([]string{link.Name, link.Description, link.URL, categoryName}, append(link.Tags, link.Aliases...)...)))
 		duplicate := urlCounts[normalizedURL(link.URL)] > 1
 		if duplicate {
 			duplicates++
 		}
-		if categoryID != "" && link.CategoryID != categoryID {
-			continue
+		hidden := false
+		if categoryID == uncategorizedFilter {
+			hidden = link.CategoryID != ""
+		} else if categoryID != "" && link.CategoryID != categoryID {
+			hidden = true
 		}
 		if query != "" && !strings.Contains(searchText, query) {
-			continue
+			hidden = true
 		}
-		links = append(links, bulkLinkView{Link: link, CategoryName: categoryName, SearchText: searchText, Duplicate: duplicate})
+		if !hidden {
+			visible++
+		}
+		links = append(links, bulkLinkView{Link: link, CategoryName: categoryName, SearchText: searchText, Duplicate: duplicate, Hidden: hidden})
 	}
 	a.store.mu.Unlock()
 	renderPage(w, "bulk.html", bulkView{
 		baseView: a.base(r, "批量整理", "bulk"), Links: links, Categories: categories,
-		Query: r.URL.Query().Get("q"), CategoryID: categoryID, Duplicates: duplicates,
+		Query: r.URL.Query().Get("q"), CategoryID: categoryID, Duplicates: duplicates, Visible: visible,
 	})
+}
+
+func cloneLinks(links []Link) []Link {
+	cloned := make([]Link, len(links))
+	for i, link := range links {
+		cloned[i] = link
+		cloned[i].Tags = append([]string(nil), link.Tags...)
+		cloned[i].Aliases = append([]string(nil), link.Aliases...)
+	}
+	return cloned
 }
 
 func (a *App) handleBulkActionPage(w http.ResponseWriter, r *http.Request) {
@@ -84,17 +135,22 @@ func (a *App) handleBulkActionPage(w http.ResponseWriter, r *http.Request) {
 	tags := splitFormList(r.FormValue("tags"))
 
 	a.store.mu.Lock()
+	targetCategoryID := categoryID
 	if action == "move" {
-		valid := false
-		for _, category := range a.store.data.Categories {
-			if category.ID == categoryID {
-				valid = true
+		if categoryID == uncategorizedFilter {
+			targetCategoryID = ""
+		} else {
+			valid := false
+			for _, category := range a.store.data.Categories {
+				if category.ID == categoryID {
+					valid = true
+				}
 			}
-		}
-		if !valid {
-			a.store.mu.Unlock()
-			redirectErr(w, r, "/bulk", "请选择有效的目标分类")
-			return
+			if !valid {
+				a.store.mu.Unlock()
+				redirectErr(w, r, "/bulk", "请选择有效的目标分类")
+				return
+			}
 		}
 	}
 	if (action == "add-tags" || action == "remove-tags") && len(tags) == 0 {
@@ -102,13 +158,25 @@ func (a *App) handleBulkActionPage(w http.ResponseWriter, r *http.Request) {
 		redirectErr(w, r, "/bulk", "请输入要处理的标签")
 		return
 	}
+	switch action {
+	case "move", "add-tags", "remove-tags", "pin", "unpin", "health-on", "health-off", "delete":
+	default:
+		a.store.mu.Unlock()
+		redirectErr(w, r, "/bulk", "未知批量操作")
+		return
+	}
 
+	// Keep the pre-change state so a failed backup or save can roll the
+	// in-memory data back instead of diverging from disk.
+	previousLinks := cloneLinks(a.store.data.Links)
 	changed := 0
+	found := 0
 	healthToCheck := []string{}
 	if action == "delete" {
 		kept := make([]Link, 0, len(a.store.data.Links))
 		for _, link := range a.store.data.Links {
 			if selected[link.ID] {
+				found++
 				changed++
 			} else {
 				kept = append(kept, link)
@@ -121,18 +189,21 @@ func (a *App) handleBulkActionPage(w http.ResponseWriter, r *http.Request) {
 			if !selected[link.ID] {
 				continue
 			}
+			found++
+			before := *link
+			before.Tags = append([]string(nil), link.Tags...)
 			switch action {
 			case "move":
-				link.CategoryID = categoryID
+				link.CategoryID = targetCategoryID
 			case "add-tags":
 				for _, tag := range tags {
-					found := false
+					exists := false
 					for _, existing := range link.Tags {
 						if strings.EqualFold(existing, tag) {
-							found = true
+							exists = true
 						}
 					}
-					if !found {
+					if !exists {
 						link.Tags = append(link.Tags, tag)
 					}
 				}
@@ -166,23 +237,53 @@ func (a *App) handleBulkActionPage(w http.ResponseWriter, r *http.Request) {
 			case "health-off":
 				link.MonitorEnabled = false
 				link.HealthStatus = ""
+				link.HealthLatencyMS = 0
+				link.HealthStatusCode = 0
+				link.HealthCheckedAt = time.Time{}
 				link.HealthError = ""
-			default:
-				a.store.mu.Unlock()
-				redirectErr(w, r, "/bulk", "未知批量操作")
-				return
 			}
-			changed++
+			if fmt.Sprintf("%+v", before) != fmt.Sprintf("%+v", *link) {
+				changed++
+			}
 		}
 	}
-	if changed == 0 {
+	if found == 0 {
+		a.store.data.Links = previousLinks
 		a.store.mu.Unlock()
 		redirectErr(w, r, "/bulk", "没有找到所选链接")
 		return
 	}
-	if err := a.store.saveLocked(); err != nil {
+	if changed == 0 {
+		a.store.data.Links = previousLinks
 		a.store.mu.Unlock()
-		redirectErr(w, r, "/bulk", "保存失败")
+		for _, id := range healthToCheck {
+			a.queueHealthCheck(id)
+		}
+		if action == "health-on" {
+			redirectMsg(w, r, "/bulk", fmt.Sprintf("所选 %d 个链接已开启检测，已触发立即检测", found))
+		} else {
+			redirectMsg(w, r, "/bulk", "所选链接无需修改")
+		}
+		return
+	}
+	// The page promises a pre-change snapshot. Create it explicitly and
+	// abort the whole action if it cannot be written, rather than
+	// proceeding (especially with a delete) and only logging the failure.
+	previousData := a.store.data
+	previousData.Links = previousLinks
+	if _, err := a.store.createBackupLocked(previousData, "before-change"); err != nil {
+		a.store.data.Links = previousLinks
+		a.store.mu.Unlock()
+		redirectErr(w, r, "/bulk", "修改前自动备份失败，未执行批量操作")
+		return
+	}
+	a.store.suppressBackup = true
+	err := a.store.saveLocked()
+	a.store.suppressBackup = false
+	if err != nil {
+		a.store.data.Links = previousLinks
+		a.store.mu.Unlock()
+		redirectErr(w, r, "/bulk", "保存失败，未执行批量操作")
 		return
 	}
 	a.store.mu.Unlock()

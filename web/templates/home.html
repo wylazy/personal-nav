@@ -6,11 +6,17 @@
     <a class="btn primary" href="/links/new">＋ 添加链接</a>
   </div>
   <form class="search-row" method="get" action="/" id="searchForm" data-engines="{{.EnginesJSON}}">
-    <input id="searchInput" name="q" value="{{.Query}}" placeholder="搜索名称、标签、别名，或输入 g 关键词 / yt 关键词…" autocomplete="off" autofocus>
+    <input id="searchInput" name="q" value="{{.Query}}" placeholder="搜索名称、拼音、标签、别名，或输入 g 关键词 / yt 关键词…" autocomplete="off" autofocus>
     <input type="hidden" name="tab" id="activeTab" value="{{.ActiveTab}}">
     <button class="btn primary" type="submit">搜索</button>
   </form>
-  <div class="hint">按 <kbd>Enter</kbd> 打开第一个结果，<kbd>Ctrl/⌘ + K</kbd> 回到搜索框；拖动卡片可调整顺序。</div>
+  <div class="hint">支持拼音全拼和首字母，如 <kbd>wangpan</kbd> / <kbd>wp</kbd>。按 <kbd>?</kbd> 查看键盘快捷键，拖动卡片可调整顺序。</div>
+  <details class="shortcut-help" id="shortcutHelp"><summary>键盘快捷键</summary><div>
+    <span><kbd>/</kbd> 或 <kbd>Ctrl/⌘+K</kbd> 搜索</span><span><kbd>↑↓←→</kbd> / <kbd>h j k l</kbd> 选择卡片</span>
+    <span><kbd>Enter</kbd> 打开选中卡片</span><span><kbd>Alt+1…9</kbd> 打开第 1…9 个结果</span>
+    <span><kbd>[</kbd> <kbd>]</kbd> 切换分类</span><span><kbd>e</kbd> 编辑选中卡片</span>
+    <span><kbd>n</kbd> 添加链接</span><span><kbd>Esc</kbd> 清空搜索</span>
+  </div></details>
   <nav class="tabs" aria-label="分类">
     {{range .Tabs}}<a class="btn tab {{if eq .Value $.ActiveTab}}active{{end}}" data-tab="{{.Value}}" href="/?tab={{.Value | urlquery}}">{{.Label}}</a>{{end}}
   </nav>
@@ -24,7 +30,7 @@
         <form method="post" action="/links/{{.ID}}/delete" data-confirm="删除链接“{{.Name}}”？"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="icon-btn" type="submit" title="删除">×</button></form>
       </div>
       <a class="card-link" href="/links/{{.ID}}/open" target="_blank" rel="noopener">
-        <div class="icon" style="background:{{.Color}}" data-letter="{{.Letter}}">{{if .IconURL}}<img class="link-icon" src="{{.IconURL}}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">{{else}}{{.Letter}}{{end}}</div>
+        <div class="icon" style="background:{{.Color}}" data-letter="{{.Letter}}">{{if .IconSrc}}<img class="link-icon" src="{{.IconSrc}}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">{{else}}{{.Letter}}{{end}}</div>
         <div class="name">{{.Name}}</div>
         <div class="desc">{{if .Description}}{{.Description}}{{else}}{{.URL}}{{end}}</div>
         <div class="meta"><span>{{.CategoryName}}{{if .FirstTag}} · {{.FirstTag}}{{end}}</span><span>{{if .ClickCount}}{{.ClickCount}} 次{{end}}{{if .Pinned}} <span class="pin">★ 置顶</span>{{end}}</span></div>

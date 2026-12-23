@@ -39,6 +39,7 @@ type linkView struct {
 	FirstTag       string
 	Letter         string
 	SearchText     string
+	IconSrc        string
 	Index          int
 	LastOpenedUnix int64
 	Hidden         bool
@@ -348,7 +349,7 @@ func (a *App) handleHomePage(w http.ResponseWriter, r *http.Request) {
 		if categoryName == "" {
 			categoryName = "未分类"
 		}
-		searchText := strings.Join(append([]string{l.Name, l.Description, l.URL, categoryName}, append(l.Tags, l.Aliases...)...), " ")
+		searchText := searchTextWithPinyin(append([]string{l.Name, l.Description, l.URL, categoryName}, append(l.Tags, l.Aliases...)...))
 		firstTag := ""
 		if len(l.Tags) > 0 {
 			firstTag = l.Tags[0]
@@ -373,7 +374,7 @@ func (a *App) handleHomePage(w http.ResponseWriter, r *http.Request) {
 		}
 		views = append(views, linkView{
 			Link: l, CategoryName: categoryName, FirstTag: firstTag,
-			Letter: letter, SearchText: strings.ToLower(searchText), Index: index,
+			Letter: letter, SearchText: strings.ToLower(searchText), IconSrc: iconSrc(l), Index: index,
 			LastOpenedUnix: lastOpenedUnix, Hidden: hidden,
 		})
 	}
