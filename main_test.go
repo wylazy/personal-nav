@@ -276,10 +276,29 @@ func TestLoginPageDoesNotLeakUsernameAndLegacyAssets(t *testing.T) {
 	if bytes.Contains(rec.Body.Bytes(), []byte("onerror=")) || bytes.Contains(rec.Body.Bytes(), []byte("onchange=")) {
 		t.Fatalf("home page contains CSP-blocked inline handler")
 	}
-	// Static assets revalidate so a replaced binary is not masked by cache.
+	// Unversioned static assets revalidate so a replaced binary is not
+	// masked by cache, while the fingerprinted URLs pages actually
+	// reference are immutable and need no revalidation round trip.
 	rec = request(t, handler, http.MethodGet, "/assets/app.js", "", nil, "")
 	if rec.Header().Get("Cache-Control") != "no-cache" {
 		t.Fatalf("asset cache-control = %q", rec.Header().Get("Cache-Control"))
+	}
+	for _, path := range []string{"/assets/app.css?v=" + assetVersion, "/assets/app.js?v=" + assetVersion, "/icon.svg?v=" + assetVersion} {
+		rec = request(t, handler, http.MethodGet, path, "", nil, "")
+		if rec.Code != http.StatusOK || rec.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" {
+			t.Fatalf("versioned asset %s status/cache = %d %q", path, rec.Code, rec.Header().Get("Cache-Control"))
+		}
+	}
+	rec = request(t, handler, http.MethodGet, "/assets/app.js?v=stale", "", nil, "")
+	if rec.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("stale-version asset cache-control = %q", rec.Header().Get("Cache-Control"))
+	}
+	// Pages must reference the fingerprinted asset URLs.
+	rec = request(t, handler, http.MethodGet, "/login", "", nil, "")
+	for _, want := range []string{"/assets/app.css?v=" + assetVersion, "/assets/app.js?v=" + assetVersion} {
+		if !bytes.Contains(rec.Body.Bytes(), []byte(want)) {
+			t.Fatalf("login page missing versioned asset %q", want)
+		}
 	}
 }
 

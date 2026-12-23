@@ -33,6 +33,23 @@ import (
 //go:embed web
 var webFS embed.FS
 
+// assetVersion fingerprints the embedded CSS/JS/icon so pages can
+// reference them as /assets/app.css?v=<hash> and browsers may cache
+// those URLs immutably. Replacing the binary changes the hash whenever
+// an asset changes, so a new build is never masked by a stale cache,
+// while ordinary page navigation skips revalidating CSS/JS entirely.
+var assetVersion = func() string {
+	h := sha256.New()
+	for _, name := range []string{"web/assets/app.css", "web/assets/app.js", "web/icon.svg"} {
+		data, err := webFS.ReadFile(name)
+		if err != nil {
+			panic(err)
+		}
+		h.Write(data)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:12]
+}()
+
 const (
 	sessionCookie = "private_nav_session"
 	sessionTTL    = 30 * 24 * time.Hour
@@ -1234,20 +1251,26 @@ func (a *App) routes() http.Handler {
 		panic(err)
 	}
 	fileServer := http.FileServer(http.FS(static))
-	noCache := func(next http.Handler) http.Handler {
+	assetCache := func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// Embedded assets have no version in their URL, so always
-			// revalidate; otherwise a replaced binary can leave the
-			// browser running the previous build's CSS/JS.
-			w.Header().Set("Cache-Control", "no-cache")
+			// Pages reference assets with ?v=<content hash>. A matching
+			// version can be cached immutably, so page navigation does
+			// not pay a revalidation round trip per asset on slow
+			// links; a replaced binary produces a new hash. Requests
+			// without the current version still revalidate.
+			if r.URL.Query().Get("v") == assetVersion {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+			} else {
+				w.Header().Set("Cache-Control", "no-cache")
+			}
 			next.ServeHTTP(w, r)
 		})
 	}
-	mux.Handle("GET /assets/", noCache(fileServer))
-	mux.Handle("GET /icon.svg", noCache(fileServer))
-	mux.Handle("GET /manifest.webmanifest", noCache(fileServer))
+	mux.Handle("GET /assets/", assetCache(fileServer))
+	mux.Handle("GET /icon.svg", assetCache(fileServer))
+	mux.Handle("GET /manifest.webmanifest", assetCache(fileServer))
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/icon.svg", http.StatusMovedPermanently)
+		http.Redirect(w, r, "/icon.svg?v="+assetVersion, http.StatusMovedPermanently)
 	})
 	// Earlier single-page builds registered a service worker. Serve a
 	// self-unregistering worker so browsers that still have the old one

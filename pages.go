@@ -17,13 +17,14 @@ var pageTemplates = template.Must(template.New("").Funcs(template.FuncMap{
 }).ParseFS(webFS, "web/templates/*.html"))
 
 type baseView struct {
-	PageTitle string
-	ActiveNav string
-	Settings  Settings
-	CSRFToken string
-	Username  string
-	Flash     string
-	Error     string
+	PageTitle    string
+	ActiveNav    string
+	Settings     Settings
+	CSRFToken    string
+	Username     string
+	Flash        string
+	Error        string
+	AssetVersion string
 }
 
 type loginView struct {
@@ -91,6 +92,7 @@ func (a *App) base(r *http.Request, title, active string) baseView {
 		PageTitle: title, ActiveNav: active, Settings: settings,
 		CSRFToken: sess.CSRFToken, Username: sess.Username,
 		Flash: r.URL.Query().Get("msg"), Error: r.URL.Query().Get("error"),
+		AssetVersion: assetVersion,
 	}
 }
 

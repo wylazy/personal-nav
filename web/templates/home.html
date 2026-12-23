@@ -27,7 +27,7 @@
         <form method="post" action="/links/{{.ID}}/delete" data-confirm="删除链接“{{.Name}}”？"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="icon-btn" type="submit" title="删除">×</button></form>
       </div>
       <a class="card-link" href="/links/{{.ID}}/open?addressMode={{$.AddressMode}}" target="_blank" rel="noopener">
-        <div class="icon" style="background:{{.Color}}" data-letter="{{.Letter}}">{{if .IconURL}}<img class="link-icon" src="{{.IconURL}}" alt="" referrerpolicy="no-referrer">{{else}}{{.Letter}}{{end}}</div>
+        <div class="icon" style="background:{{.Color}}" data-letter="{{.Letter}}">{{if .IconURL}}<img class="link-icon" src="{{.IconURL}}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">{{else}}{{.Letter}}{{end}}</div>
         <div class="name">{{.Name}}</div>
         <div class="desc">{{if .Description}}{{.Description}}{{else}}{{.EffectiveURL}}{{end}}</div>
         <div class="meta"><span>{{.CategoryName}}{{if .FirstTag}} · {{.FirstTag}}{{end}}</span><span>{{if .ClickCount}}{{.ClickCount}} 次{{end}}{{if .Pinned}} <span class="pin">★ 置顶</span>{{end}}</span></div>

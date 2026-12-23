@@ -7,8 +7,8 @@
   <meta name="csrf-token" content="{{.CSRFToken}}">
   <title>{{.PageTitle}} · {{.Settings.Title}}</title>
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="icon" href="/icon.svg?v={{.AssetVersion}}" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/app.css?v={{.AssetVersion}}">
 </head>
 <body class="{{if eq .Settings.Theme "dark"}}dark{{end}}{{if eq .Settings.Density "compact"}} compact{{end}}" data-theme="{{.Settings.Theme}}">
 {{end}}
@@ -30,4 +30,4 @@
 {{if .Flash}}<div class="notice success">{{.Flash}}</div>{{end}}
 {{if .Error}}<div class="notice error-box">{{.Error}}</div>{{end}}
 {{end}}
-{{define "foot"}}<script src="/assets/app.js"></script></body></html>{{end}}
+{{define "foot"}}<script src="/assets/app.js?v={{.AssetVersion}}"></script></body></html>{{end}}
