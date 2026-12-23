@@ -185,3 +185,18 @@ func TestNormalizedURLForDuplicates(t *testing.T) {
 		t.Fatal("path case must stay significant")
 	}
 }
+
+func TestBulkRowLayoutOverridesFullWidthCheckbox(t *testing.T) {
+	css, err := webFS.ReadFile("web/assets/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		".bulk-row{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(140px,280px)",
+		".bulk-row .bulk-check{width:18px;height:18px;margin:0;flex:none}",
+	} {
+		if !strings.Contains(string(css), want) {
+			t.Fatalf("bulk layout CSS missing %q", want)
+		}
+	}
+}
