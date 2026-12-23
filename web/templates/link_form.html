@@ -19,6 +19,27 @@
       <label>别名 / 快捷词（逗号分隔）<input name="aliases" value="{{join .Link.Aliases ", "}}" placeholder="gh, mail, panel"></label>
       <label>图标网址（可选）<input name="iconUrl" value="{{.Link.IconURL}}" placeholder="https://example.com/favicon.ico"></label>
       <label class="check"><input name="pinned" type="checkbox" value="1" {{if .Link.Pinned}}checked{{end}}> 置顶显示</label>
+      <fieldset class="monitor-box">
+        <legend>服务状态检测</legend>
+        <label class="check"><input name="monitorEnabled" type="checkbox" value="1" {{if .Link.MonitorEnabled}}checked{{end}}> 检测这个链接的服务状态</label>
+        <div class="two">
+          <label>检测间隔<select name="monitorIntervalMinutes">
+            <option value="1" {{if eq .Link.MonitorIntervalMinutes 1}}selected{{end}}>每 1 分钟</option>
+            <option value="5" {{if or (eq .Link.MonitorIntervalMinutes 5) (eq .Link.MonitorIntervalMinutes 0)}}selected{{end}}>每 5 分钟</option>
+            <option value="15" {{if eq .Link.MonitorIntervalMinutes 15}}selected{{end}}>每 15 分钟</option>
+            <option value="30" {{if eq .Link.MonitorIntervalMinutes 30}}selected{{end}}>每 30 分钟</option>
+            <option value="60" {{if eq .Link.MonitorIntervalMinutes 60}}selected{{end}}>每 60 分钟</option>
+          </select></label>
+          <label>超时<select name="monitorTimeoutSeconds">
+            <option value="2" {{if eq .Link.MonitorTimeoutSeconds 2}}selected{{end}}>2 秒</option>
+            <option value="5" {{if or (eq .Link.MonitorTimeoutSeconds 5) (eq .Link.MonitorTimeoutSeconds 0)}}selected{{end}}>5 秒</option>
+            <option value="10" {{if eq .Link.MonitorTimeoutSeconds 10}}selected{{end}}>10 秒</option>
+            <option value="15" {{if eq .Link.MonitorTimeoutSeconds 15}}selected{{end}}>15 秒</option>
+          </select></label>
+        </div>
+        <label class="check"><input name="monitorAllowAuth" type="checkbox" value="1" {{if .Link.MonitorAllowAuth}}checked{{end}}> HTTP 401/403 也算在线（需要登录的服务）</label>
+        <small>默认关闭。只有勾选的链接会被服务器定期请求；普通网页链接不会检测。</small>
+      </fieldset>
       <div class="row"><a class="btn" href="/">取消</a><button class="btn primary" type="submit">保存链接</button></div>
     </form>
   </section>

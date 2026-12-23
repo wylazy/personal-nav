@@ -133,6 +133,31 @@
     }
   });
 
+  async function refreshHealth() {
+    if (!document.querySelector('[data-health-for]')) return;
+    try {
+      const resp = await fetch('/api/health-statuses', { credentials: 'same-origin' });
+      if (!resp.ok) return;
+      const data = await resp.json();
+      (data.statuses || []).forEach((item) => {
+        const el = document.querySelector(`[data-health-for="${item.id}"]`);
+        if (!el) return;
+        el.className = `health health-${item.status || 'unknown'}`;
+        el.title = item.error || '服务状态';
+        const text = el.querySelector('.health-text');
+        if (text) {
+          text.textContent = item.status === 'online'
+            ? `在线 · ${item.latencyMs || 0} ms`
+            : item.status === 'offline'
+              ? `离线${item.statusCode ? ` · HTTP ${item.statusCode}` : ''}`
+              : '等待检测';
+        }
+      });
+    } catch { /* keep last rendered status */ }
+  }
+  refreshHealth();
+  setInterval(refreshHealth, 30000);
+
   let dragId = '';
   document.querySelectorAll('.card').forEach((card) => {
     card.addEventListener('dragstart', () => { dragId = card.dataset.id; card.classList.add('dragging'); });

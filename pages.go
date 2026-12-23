@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -409,12 +410,23 @@ func splitFormList(value string) []string {
 }
 
 func linkFromForm(r *http.Request) linkRequest {
+	interval, _ := strconv.Atoi(r.FormValue("monitorIntervalMinutes"))
+	timeout, _ := strconv.Atoi(r.FormValue("monitorTimeoutSeconds"))
 	return linkRequest{
 		Name: r.FormValue("name"), URL: r.FormValue("url"),
 		Description: r.FormValue("description"), CategoryID: r.FormValue("categoryId"),
 		Tags: splitFormList(r.FormValue("tags")), Aliases: splitFormList(r.FormValue("aliases")),
 		Color: r.FormValue("color"), IconURL: r.FormValue("iconUrl"), Pinned: r.FormValue("pinned") == "1",
+		MonitorEnabled:         r.FormValue("monitorEnabled") == "1",
+		MonitorIntervalMinutes: interval, MonitorTimeoutSeconds: timeout,
+		MonitorAllowAuth: r.FormValue("monitorAllowAuth") == "1",
 	}
+}
+
+func linkFromRequest(id string, req linkRequest) Link {
+	link := Link{ID: id, Name: req.Name, URL: req.URL, Description: req.Description, CategoryID: req.CategoryID, Tags: req.Tags, Aliases: req.Aliases, Color: req.Color, IconURL: req.IconURL, Pinned: req.Pinned}
+	applyMonitorRequest(&link, req)
+	return link
 }
 
 func (a *App) renderLinkForm(w http.ResponseWriter, r *http.Request, link Link, isNew bool, errMsg string) {
@@ -435,7 +447,7 @@ func (a *App) handleNewLinkPage(w http.ResponseWriter, r *http.Request) {
 		categoryID = sortedCategories(a.store.data.Categories)[0].ID
 	}
 	a.store.mu.Unlock()
-	a.renderLinkForm(w, r, Link{CategoryID: categoryID, Color: "#4f46e5"}, true, "")
+	a.renderLinkForm(w, r, Link{CategoryID: categoryID, Color: "#4f46e5", MonitorIntervalMinutes: 5, MonitorTimeoutSeconds: 5}, true, "")
 }
 
 func (a *App) handleEditLinkPage(w http.ResponseWriter, r *http.Request) {
@@ -462,7 +474,7 @@ func (a *App) handleCreateLinkPage(w http.ResponseWriter, r *http.Request) {
 	a.store.mu.Lock()
 	defer a.store.mu.Unlock()
 	if err := a.validateLinkRequest(&req); err != nil {
-		link := Link{Name: req.Name, URL: req.URL, Description: req.Description, CategoryID: req.CategoryID, Tags: req.Tags, Aliases: req.Aliases, Color: req.Color, IconURL: req.IconURL, Pinned: req.Pinned}
+		link := linkFromRequest("", req)
 		a.store.mu.Unlock()
 		a.renderLinkForm(w, r, link, true, err.Error())
 		a.store.mu.Lock()
@@ -475,15 +487,17 @@ func (a *App) handleCreateLinkPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	now := time.Now()
-	a.store.data.Links = append(a.store.data.Links, Link{
-		ID: newID("link-"), Name: req.Name, URL: req.URL,
-		Description: req.Description, CategoryID: req.CategoryID, Tags: req.Tags, Aliases: req.Aliases,
-		Color: req.Color, IconURL: req.IconURL, Pinned: req.Pinned, SortOrder: maxOrder + 10,
-		CreatedAt: now, UpdatedAt: now,
-	})
+	link := linkFromRequest(newID("link-"), req)
+	link.SortOrder = maxOrder + 10
+	link.CreatedAt = now
+	link.UpdatedAt = now
+	a.store.data.Links = append(a.store.data.Links, link)
 	if err := a.store.saveLocked(); err != nil {
 		redirectErr(w, r, "/links/new", "保存链接失败")
 		return
+	}
+	if link.MonitorEnabled {
+		a.queueHealthCheck(link.ID)
 	}
 	redirectMsg(w, r, "/", "链接已添加")
 }
@@ -494,7 +508,7 @@ func (a *App) handleUpdateLinkPage(w http.ResponseWriter, r *http.Request) {
 	a.store.mu.Lock()
 	defer a.store.mu.Unlock()
 	if err := a.validateLinkRequest(&req); err != nil {
-		link := Link{ID: id, Name: req.Name, URL: req.URL, Description: req.Description, CategoryID: req.CategoryID, Tags: req.Tags, Aliases: req.Aliases, Color: req.Color, IconURL: req.IconURL, Pinned: req.Pinned}
+		link := linkFromRequest(id, req)
 		a.store.mu.Unlock()
 		a.renderLinkForm(w, r, link, false, err.Error())
 		a.store.mu.Lock()
@@ -506,10 +520,14 @@ func (a *App) handleUpdateLinkPage(w http.ResponseWriter, r *http.Request) {
 			l.Name, l.URL = req.Name, req.URL
 			l.Description, l.CategoryID = req.Description, req.CategoryID
 			l.Tags, l.Aliases, l.Color, l.IconURL, l.Pinned = req.Tags, req.Aliases, req.Color, req.IconURL, req.Pinned
+			applyMonitorRequest(l, req)
 			l.UpdatedAt = time.Now()
 			if err := a.store.saveLocked(); err != nil {
 				redirectErr(w, r, "/links/"+id+"/edit", "保存链接失败")
 				return
+			}
+			if l.MonitorEnabled {
+				a.queueHealthCheck(l.ID)
 			}
 			redirectMsg(w, r, "/", "链接已保存")
 			return
@@ -566,7 +584,7 @@ func (a *App) handleOpenLinkPage(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleMetadataPage(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	req := linkFromForm(r)
-	link := Link{ID: id, Name: req.Name, URL: req.URL, Description: req.Description, CategoryID: req.CategoryID, Tags: req.Tags, Aliases: req.Aliases, Color: req.Color, IconURL: req.IconURL, Pinned: req.Pinned}
+	link := linkFromRequest(id, req)
 	meta, err := fetchMetadata(r.Context(), req.URL)
 	if err != nil {
 		a.renderLinkForm(w, r, link, id == "", err.Error())

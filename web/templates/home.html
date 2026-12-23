@@ -19,6 +19,7 @@
     <article class="card" draggable="true" data-id="{{.ID}}" data-search="{{.SearchText}}" data-category="{{.CategoryID}}" data-index="{{.Index}}" data-click-count="{{.ClickCount}}" data-last-opened="{{.LastOpenedUnix}}" data-pinned="{{if .Pinned}}1{{else}}0{{end}}"{{if .Hidden}} hidden{{end}}>
       <div class="card-actions">
         <form method="post" action="/links/{{.ID}}/pin"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="icon-btn" type="submit" title="{{if .Pinned}}取消置顶{{else}}置顶{{end}}">{{if .Pinned}}★{{else}}☆{{end}}</button></form>
+        {{if .MonitorEnabled}}<form method="post" action="/links/{{.ID}}/check"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="icon-btn" type="submit" title="立即检测">↻</button></form>{{end}}
         <a class="icon-btn" href="/links/{{.ID}}/edit" title="编辑">✎</a>
         <form method="post" action="/links/{{.ID}}/delete" data-confirm="删除链接“{{.Name}}”？"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="icon-btn" type="submit" title="删除">×</button></form>
       </div>
@@ -27,6 +28,7 @@
         <div class="name">{{.Name}}</div>
         <div class="desc">{{if .Description}}{{.Description}}{{else}}{{.URL}}{{end}}</div>
         <div class="meta"><span>{{.CategoryName}}{{if .FirstTag}} · {{.FirstTag}}{{end}}</span><span>{{if .ClickCount}}{{.ClickCount}} 次{{end}}{{if .Pinned}} <span class="pin">★ 置顶</span>{{end}}</span></div>
+        {{if .MonitorEnabled}}<div class="health health-{{if .HealthStatus}}{{.HealthStatus}}{{else}}unknown{{end}}" data-health-for="{{.ID}}" title="{{if .HealthError}}{{.HealthError}}{{else}}服务状态{{end}}"><span class="health-dot"></span><span class="health-text">{{if eq .HealthStatus "online"}}在线 · {{.HealthLatencyMS}} ms{{else if eq .HealthStatus "offline"}}离线{{if .HealthStatusCode}} · HTTP {{.HealthStatusCode}}{{end}}{{else}}等待检测{{end}}</span></div>{{end}}
       </a>
     </article>
     {{end}}

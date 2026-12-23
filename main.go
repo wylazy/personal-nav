@@ -71,21 +71,32 @@ type Category struct {
 }
 
 type Link struct {
-	ID           string    `json:"id"`
-	Name         string    `json:"name"`
-	URL          string    `json:"url"`
-	Description  string    `json:"description,omitempty"`
-	CategoryID   string    `json:"categoryId,omitempty"`
-	Tags         []string  `json:"tags,omitempty"`
-	Aliases      []string  `json:"aliases,omitempty"`
-	Color        string    `json:"color,omitempty"`
-	IconURL      string    `json:"iconUrl,omitempty"`
-	Pinned       bool      `json:"pinned"`
-	SortOrder    int       `json:"sortOrder"`
-	ClickCount   int       `json:"clickCount"`
-	LastOpenedAt time.Time `json:"lastOpenedAt,omitempty"`
-	CreatedAt    time.Time `json:"createdAt"`
-	UpdatedAt    time.Time `json:"updatedAt"`
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	URL         string   `json:"url"`
+	Description string   `json:"description,omitempty"`
+	CategoryID  string   `json:"categoryId,omitempty"`
+	Tags        []string `json:"tags,omitempty"`
+	Aliases     []string `json:"aliases,omitempty"`
+	Color       string   `json:"color,omitempty"`
+	IconURL     string   `json:"iconUrl,omitempty"`
+	Pinned      bool     `json:"pinned"`
+	// Per-link health monitoring. Disabled by default; only enabled
+	// links are requested by the background checker.
+	MonitorEnabled         bool      `json:"monitorEnabled,omitempty"`
+	MonitorIntervalMinutes int       `json:"monitorIntervalMinutes,omitempty"`
+	MonitorTimeoutSeconds  int       `json:"monitorTimeoutSeconds,omitempty"`
+	MonitorAllowAuth       bool      `json:"monitorAllowAuth,omitempty"`
+	HealthStatus           string    `json:"healthStatus,omitempty"`
+	HealthLatencyMS        int64     `json:"healthLatencyMs,omitempty"`
+	HealthStatusCode       int       `json:"healthStatusCode,omitempty"`
+	HealthCheckedAt        time.Time `json:"healthCheckedAt,omitempty"`
+	HealthError            string    `json:"healthError,omitempty"`
+	SortOrder              int       `json:"sortOrder"`
+	ClickCount             int       `json:"clickCount"`
+	LastOpenedAt           time.Time `json:"lastOpenedAt,omitempty"`
+	CreatedAt              time.Time `json:"createdAt"`
+	UpdatedAt              time.Time `json:"updatedAt"`
 }
 
 type SearchEngine struct {
@@ -129,10 +140,12 @@ type loginAttempt struct {
 }
 
 type App struct {
-	store        *Store
-	cookieSecure bool
-	attemptsMu   sync.Mutex
-	attempts     map[string]*loginAttempt
+	store          *Store
+	cookieSecure   bool
+	attemptsMu     sync.Mutex
+	attempts       map[string]*loginAttempt
+	healthMu       sync.Mutex
+	healthChecking map[string]bool
 }
 
 func defaultData() Data {
@@ -595,15 +608,19 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
 }
 
 type linkRequest struct {
-	Name        string   `json:"name"`
-	URL         string   `json:"url"`
-	Description string   `json:"description"`
-	CategoryID  string   `json:"categoryId"`
-	Tags        []string `json:"tags"`
-	Aliases     []string `json:"aliases"`
-	Color       string   `json:"color"`
-	IconURL     string   `json:"iconUrl"`
-	Pinned      bool     `json:"pinned"`
+	Name                   string   `json:"name"`
+	URL                    string   `json:"url"`
+	Description            string   `json:"description"`
+	CategoryID             string   `json:"categoryId"`
+	Tags                   []string `json:"tags"`
+	Aliases                []string `json:"aliases"`
+	Color                  string   `json:"color"`
+	IconURL                string   `json:"iconUrl"`
+	Pinned                 bool     `json:"pinned"`
+	MonitorEnabled         bool     `json:"monitorEnabled"`
+	MonitorIntervalMinutes int      `json:"monitorIntervalMinutes"`
+	MonitorTimeoutSeconds  int      `json:"monitorTimeoutSeconds"`
+	MonitorAllowAuth       bool     `json:"monitorAllowAuth"`
 }
 
 func (a *App) validateLinkRequest(req *linkRequest) error {
@@ -630,6 +647,9 @@ func (a *App) validateLinkRequest(req *linkRequest) error {
 	}
 	if !regexp.MustCompile(`^#[0-9a-fA-F]{6}$`).MatchString(req.Color) {
 		return errors.New("颜色格式应为 #RRGGBB")
+	}
+	if !validMonitorSettings(*req) {
+		return errors.New("状态检测间隔或超时设置不正确")
 	}
 	if req.CategoryID != "" {
 		found := false
@@ -670,10 +690,14 @@ func (a *App) handleCreateLink(w http.ResponseWriter, r *http.Request) {
 		Color: req.Color, IconURL: req.IconURL, Pinned: req.Pinned, SortOrder: maxOrder + 10,
 		CreatedAt: now, UpdatedAt: now,
 	}
+	applyMonitorRequest(&link, req)
 	a.store.data.Links = append(a.store.data.Links, link)
 	if err := a.store.saveLocked(); err != nil {
 		writeError(w, http.StatusInternalServerError, "保存链接失败")
 		return
+	}
+	if link.MonitorEnabled {
+		a.queueHealthCheck(link.ID)
 	}
 	writeJSON(w, http.StatusCreated, link)
 }
@@ -698,10 +722,14 @@ func (a *App) handleUpdateLink(w http.ResponseWriter, r *http.Request) {
 		l.Name, l.URL = req.Name, req.URL
 		l.Description, l.CategoryID = req.Description, req.CategoryID
 		l.Tags, l.Aliases, l.Color, l.IconURL, l.Pinned = req.Tags, req.Aliases, req.Color, req.IconURL, req.Pinned
+		applyMonitorRequest(l, req)
 		l.UpdatedAt = time.Now()
 		if err := a.store.saveLocked(); err != nil {
 			writeError(w, http.StatusInternalServerError, "保存链接失败")
 			return
+		}
+		if l.MonitorEnabled {
+			a.queueHealthCheck(l.ID)
 		}
 		writeJSON(w, http.StatusOK, *l)
 		return
@@ -1195,6 +1223,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("PUT /api/links/{id}", a.requireAuth(a.handleUpdateLink))
 	mux.HandleFunc("DELETE /api/links/{id}", a.requireAuth(a.handleDeleteLink))
 	mux.HandleFunc("POST /api/links/{id}/open", a.requireAuth(a.handleOpenLink))
+	mux.HandleFunc("GET /api/health-statuses", a.requireAuth(a.handleHealthStatuses))
 	mux.HandleFunc("POST /api/links/reorder", a.requireAuth(a.handleReorderLinks))
 	mux.HandleFunc("POST /api/categories", a.requireAuth(a.handleCreateCategory))
 	mux.HandleFunc("PUT /api/categories/{id}", a.requireAuth(a.handleUpdateCategory))
@@ -1218,6 +1247,7 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("POST /links/{id}/metadata", a.requirePageAuth(a.handleMetadataPage))
 	mux.HandleFunc("POST /links/{id}/delete", a.requirePageAuth(a.handleDeleteLinkPage))
 	mux.HandleFunc("POST /links/{id}/pin", a.requirePageAuth(a.handlePinLinkPage))
+	mux.HandleFunc("POST /links/{id}/check", a.requirePageAuth(a.handleCheckLinkPage))
 	mux.HandleFunc("GET /links/{id}/open", a.requirePageAuth(a.handleOpenLinkPage))
 	mux.HandleFunc("GET /categories", a.requirePageAuth(a.handleCategoriesPage))
 	mux.HandleFunc("POST /categories", a.requirePageAuth(a.handleCreateCategoryPage))
@@ -1321,7 +1351,8 @@ func main() {
 		log.Printf("created initial user %s", username)
 	}
 
-	app := &App{store: store, cookieSecure: envBool("NAV_COOKIE_SECURE"), attempts: map[string]*loginAttempt{}}
+	app := &App{store: store, cookieSecure: envBool("NAV_COOKIE_SECURE"), attempts: map[string]*loginAttempt{}, healthChecking: map[string]bool{}}
+	app.startHealthMonitor(context.Background())
 	server := &http.Server{
 		Addr: *addr, Handler: app.routes(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,

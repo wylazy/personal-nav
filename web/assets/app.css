@@ -33,3 +33,5 @@ dialog::backdrop{background:rgba(0,0,0,.45)}.dialog-head{display:flex;justify-co
 @media(max-width:760px){.topbar{align-items:flex-start;flex-wrap:wrap}.main-nav{order:3;flex-basis:100%}.page-head{align-items:flex-start;flex-direction:column}.inline-form{flex-wrap:wrap}}
 
 [hidden]{display:none!important}
+
+.health{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:var(--muted)}.health-dot{width:8px;height:8px;border-radius:50%;background:#9ca3af;flex:none}.health-online{color:#15803d}.health-online .health-dot{background:#16a34a}.health-offline{color:#b91c1c}.health-offline .health-dot{background:#dc2626}.monitor-box{border:1px solid var(--line);border-radius:14px;padding:14px;margin:16px 0}.monitor-box legend{padding:0 6px;color:var(--muted);font-size:13px}
