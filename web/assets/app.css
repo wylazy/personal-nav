@@ -56,3 +56,13 @@ dialog::backdrop{background:rgba(0,0,0,.45)}.dialog-head{display:flex;justify-co
   .bulk-row{grid-template-columns:24px minmax(0,1fr);align-items:start}
   .bulk-meta{grid-column:2;text-align:left}
 }
+
+/* Same root cause as the bulk-row bug: the generic label rule gives every
+   input full width plus 11px padding. Checkboxes elsewhere (link form
+   pinned / health-check toggles) only overrode width, so they still carried
+   that padding and border. Pin all label checkboxes to a plain 18px box. */
+label input[type="checkbox"]{width:18px;height:18px;margin:0;padding:0;border:0;flex:none}
+code{overflow-wrap:anywhere}
+.bulk-toolbar select,.bulk-toolbar input{min-width:0;max-width:100%}
+.meta span{min-width:0;overflow-wrap:anywhere}
+.backup-row>div{min-width:0}

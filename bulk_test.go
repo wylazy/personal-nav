@@ -194,6 +194,7 @@ func TestBulkRowLayoutOverridesFullWidthCheckbox(t *testing.T) {
 	for _, want := range []string{
 		".bulk-row{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(140px,280px)",
 		".bulk-row .bulk-check{width:18px;height:18px;margin:0;flex:none}",
+		`label input[type="checkbox"]{width:18px;height:18px;margin:0;padding:0;border:0;flex:none}`,
 	} {
 		if !strings.Contains(string(css), want) {
 			t.Fatalf("bulk layout CSS missing %q", want)
