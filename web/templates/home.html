@@ -8,28 +8,24 @@
   <form class="search-row" method="get" action="/" id="searchForm" data-engines="{{.EnginesJSON}}">
     <input id="searchInput" name="q" value="{{.Query}}" placeholder="搜索名称、标签、别名，或输入 g 关键词 / yt 关键词…" autocomplete="off" autofocus>
     <input type="hidden" name="tab" id="activeTab" value="{{.ActiveTab}}">
-    <select name="addressMode" id="addressMode" aria-label="地址模式">
-      <option value="public" {{if eq .AddressMode "public"}}selected{{end}}>公网地址</option>
-      <option value="internal" {{if eq .AddressMode "internal"}}selected{{end}}>内网地址</option>
-    </select>
     <button class="btn primary" type="submit">搜索</button>
   </form>
   <div class="hint">按 <kbd>Enter</kbd> 打开第一个结果，<kbd>Ctrl/⌘ + K</kbd> 回到搜索框；拖动卡片可调整顺序。</div>
   <nav class="tabs" aria-label="分类">
-    {{range .Tabs}}<a class="btn tab {{if eq .Value $.ActiveTab}}active{{end}}" data-tab="{{.Value}}" href="/?tab={{.Value | urlquery}}&addressMode={{$.AddressMode}}">{{.Label}}</a>{{end}}
+    {{range .Tabs}}<a class="btn tab {{if eq .Value $.ActiveTab}}active{{end}}" data-tab="{{.Value}}" href="/?tab={{.Value | urlquery}}">{{.Label}}</a>{{end}}
   </nav>
   <section class="grid" id="grid">
     {{range .Links}}
-    <article class="card" draggable="true" data-id="{{.ID}}" data-search="{{.SearchText}}" data-category="{{.CategoryID}}" data-index="{{.Index}}" data-click-count="{{.ClickCount}}" data-last-opened="{{.LastOpenedUnix}}" data-pinned="{{if .Pinned}}1{{else}}0{{end}}" data-public-url="{{.PublicURL}}" data-internal-url="{{.InternalURL}}" data-description="{{.Description}}"{{if .Hidden}} hidden{{end}}>
+    <article class="card" draggable="true" data-id="{{.ID}}" data-search="{{.SearchText}}" data-category="{{.CategoryID}}" data-index="{{.Index}}" data-click-count="{{.ClickCount}}" data-last-opened="{{.LastOpenedUnix}}" data-pinned="{{if .Pinned}}1{{else}}0{{end}}"{{if .Hidden}} hidden{{end}}>
       <div class="card-actions">
         <form method="post" action="/links/{{.ID}}/pin"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="icon-btn" type="submit" title="{{if .Pinned}}取消置顶{{else}}置顶{{end}}">{{if .Pinned}}★{{else}}☆{{end}}</button></form>
         <a class="icon-btn" href="/links/{{.ID}}/edit" title="编辑">✎</a>
         <form method="post" action="/links/{{.ID}}/delete" data-confirm="删除链接“{{.Name}}”？"><input type="hidden" name="csrf_token" value="{{$.CSRFToken}}"><button class="icon-btn" type="submit" title="删除">×</button></form>
       </div>
-      <a class="card-link" href="/links/{{.ID}}/open?addressMode={{$.AddressMode}}" target="_blank" rel="noopener">
+      <a class="card-link" href="/links/{{.ID}}/open" target="_blank" rel="noopener">
         <div class="icon" style="background:{{.Color}}" data-letter="{{.Letter}}">{{if .IconURL}}<img class="link-icon" src="{{.IconURL}}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">{{else}}{{.Letter}}{{end}}</div>
         <div class="name">{{.Name}}</div>
-        <div class="desc">{{if .Description}}{{.Description}}{{else}}{{.EffectiveURL}}{{end}}</div>
+        <div class="desc">{{if .Description}}{{.Description}}{{else}}{{.URL}}{{end}}</div>
         <div class="meta"><span>{{.CategoryName}}{{if .FirstTag}} · {{.FirstTag}}{{end}}</span><span>{{if .ClickCount}}{{.ClickCount}} 次{{end}}{{if .Pinned}} <span class="pin">★ 置顶</span>{{end}}</span></div>
       </a>
     </article>

@@ -260,6 +260,9 @@ func TestLoginPageDoesNotLeakUsernameAndLegacyAssets(t *testing.T) {
 	if rec.Code != http.StatusOK || bytes.Contains(rec.Body.Bytes(), []byte("secretname")) {
 		t.Fatalf("login page leaked username, status=%d body=%s", rec.Code, rec.Body.String())
 	}
+	if !bytes.Contains(rec.Body.Bytes(), []byte("<title>登录</title>")) || !bytes.Contains(rec.Body.Bytes(), []byte("<h1>登录</h1>")) {
+		t.Fatalf("login page title must be exactly 登录: %s", rec.Body.String())
+	}
 
 	// Legacy service worker and favicon must not return the login page.
 	rec = request(t, handler, http.MethodGet, "/sw.js", "", nil, "")
@@ -340,5 +343,19 @@ func TestHomeRendersAllLinksForLocalCategorySwitching(t *testing.T) {
 	rec = request(t, handler, http.MethodGet, "/assets/app.js", "", nil, "")
 	if !bytes.Contains(rec.Body.Bytes(), []byte("category switching is")) || !bytes.Contains(rec.Body.Bytes(), []byte("event.preventDefault()")) {
 		t.Fatalf("app.js must switch categories locally")
+	}
+}
+
+func TestLegacyAddressFieldsAreIgnored(t *testing.T) {
+	_, handler := testApp(t)
+	rec := formRequest(t, handler, http.MethodPost, "/setup", "username=admin&password=correct+horse+battery+staple", nil)
+	cookie := rec.Result().Cookies()[0]
+	for _, path := range []string{"/", "/links/new", "/settings"} {
+		rec = request(t, handler, http.MethodGet, path, "", cookie, "")
+		for _, unwanted := range []string{"公网地址", "内网地址", "addressMode", "internalUrl"} {
+			if bytes.Contains(rec.Body.Bytes(), []byte(unwanted)) {
+				t.Fatalf("page %s still contains removed feature %q", path, unwanted)
+			}
+		}
 	}
 }

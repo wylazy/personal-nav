@@ -40,7 +40,6 @@
   const grid = document.querySelector('#grid');
   const emptyState = document.querySelector('#emptyState');
   const tabInput = document.querySelector('#activeTab');
-  const addressMode = document.querySelector('#addressMode');
   const tabs = [...document.querySelectorAll('.tab[data-tab]')];
   let activeTab = tabInput?.value || 'all';
 
@@ -70,17 +69,6 @@
     cards.forEach((card) => grid.appendChild(card));
   }
 
-  function updateAddressMode() {
-    const mode = addressMode?.value || 'public';
-    allCards().forEach((card) => {
-      const link = card.querySelector('.card-link');
-      if (link) link.href = `/links/${encodeURIComponent(card.dataset.id)}/open?addressMode=${encodeURIComponent(mode)}`;
-      if (!card.dataset.description) {
-        const desc = card.querySelector('.desc');
-        if (desc) desc.textContent = mode === 'internal' ? card.dataset.internalUrl : card.dataset.publicUrl;
-      }
-    });
-  }
 
   function applyFilters(updateURL = false) {
     const query = input.value.trim().toLowerCase();
@@ -97,11 +85,9 @@
     tabs.forEach((tab) => tab.classList.toggle('active', tab.dataset.tab === activeTab));
     if (tabInput) tabInput.value = activeTab;
     sortCards();
-    updateAddressMode();
     if (updateURL) {
       const params = new URLSearchParams();
       if (activeTab !== 'all') params.set('tab', activeTab);
-      if (addressMode?.value) params.set('addressMode', addressMode.value);
       if (input.value.trim()) params.set('q', input.value.trim());
       history.pushState(null, '', params.toString() ? `/?${params}` : '/');
     }
@@ -116,12 +102,10 @@
       applyFilters(true);
     });
   });
-  addressMode?.addEventListener('change', () => applyFilters(true));
   input.addEventListener('input', () => applyFilters());
   addEventListener('popstate', () => {
     const params = new URLSearchParams(location.search);
     activeTab = params.get('tab') || 'all';
-    if (addressMode && params.get('addressMode')) addressMode.value = params.get('addressMode');
     input.value = params.get('q') || '';
     applyFilters();
   });

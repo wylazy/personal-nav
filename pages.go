@@ -35,9 +35,6 @@ type loginView struct {
 type linkView struct {
 	Link
 	CategoryName   string
-	EffectiveURL   string
-	PublicURL      string
-	InternalURL    string
 	FirstTag       string
 	Letter         string
 	SearchText     string
@@ -57,7 +54,6 @@ type homeView struct {
 	Tabs        []tabView
 	ActiveTab   string
 	Query       string
-	AddressMode string
 	EnginesJSON string
 	HasVisible  bool
 }
@@ -303,18 +299,13 @@ func fuzzyMatch(text, query string) bool {
 func (a *App) handleHomePage(w http.ResponseWriter, r *http.Request) {
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	tab := r.URL.Query().Get("tab")
-	addressMode := r.URL.Query().Get("addressMode")
 
 	a.store.mu.Lock()
-	settings := a.store.data.Settings
 	categories := sortedCategories(a.store.data.Categories)
 	links := sortedLinks(a.store.data.Links)
 	engines := append([]SearchEngine(nil), a.store.data.SearchEngines...)
 	a.store.mu.Unlock()
 
-	if addressMode != "public" && addressMode != "internal" {
-		addressMode = settings.AddressMode
-	}
 	if parts := strings.Fields(query); len(parts) >= 2 {
 		for _, engine := range engines {
 			if strings.EqualFold(parts[0], engine.Prefix) {
@@ -354,16 +345,7 @@ func (a *App) handleHomePage(w http.ResponseWriter, r *http.Request) {
 		if categoryName == "" {
 			categoryName = "未分类"
 		}
-		searchText := strings.Join(append([]string{l.Name, l.Description, l.URL, l.InternalURL, categoryName}, append(l.Tags, l.Aliases...)...), " ")
-		publicURL := l.URL
-		internalURL := l.InternalURL
-		if internalURL == "" {
-			internalURL = publicURL
-		}
-		effective := publicURL
-		if addressMode == "internal" {
-			effective = internalURL
-		}
+		searchText := strings.Join(append([]string{l.Name, l.Description, l.URL, categoryName}, append(l.Tags, l.Aliases...)...), " ")
 		firstTag := ""
 		if len(l.Tags) > 0 {
 			firstTag = l.Tags[0]
@@ -387,8 +369,7 @@ func (a *App) handleHomePage(w http.ResponseWriter, r *http.Request) {
 			lastOpenedUnix = l.LastOpenedAt.Unix()
 		}
 		views = append(views, linkView{
-			Link: l, CategoryName: categoryName, EffectiveURL: effective,
-			PublicURL: publicURL, InternalURL: internalURL, FirstTag: firstTag,
+			Link: l, CategoryName: categoryName, FirstTag: firstTag,
 			Letter: letter, SearchText: strings.ToLower(searchText), Index: index,
 			LastOpenedUnix: lastOpenedUnix, Hidden: hidden,
 		})
@@ -418,7 +399,7 @@ func (a *App) handleHomePage(w http.ResponseWriter, r *http.Request) {
 	}
 	view := homeView{
 		baseView: a.base(r, "导航", "home"), Links: views, Tabs: tabs, ActiveTab: tab,
-		Query: query, AddressMode: addressMode, EnginesJSON: string(enginesJSON), HasVisible: hasVisible,
+		Query: query, EnginesJSON: string(enginesJSON), HasVisible: hasVisible,
 	}
 	renderPage(w, "home.html", view)
 }
@@ -429,7 +410,7 @@ func splitFormList(value string) []string {
 
 func linkFromForm(r *http.Request) linkRequest {
 	return linkRequest{
-		Name: r.FormValue("name"), URL: r.FormValue("url"), InternalURL: r.FormValue("internalUrl"),
+		Name: r.FormValue("name"), URL: r.FormValue("url"),
 		Description: r.FormValue("description"), CategoryID: r.FormValue("categoryId"),
 		Tags: splitFormList(r.FormValue("tags")), Aliases: splitFormList(r.FormValue("aliases")),
 		Color: r.FormValue("color"), IconURL: r.FormValue("iconUrl"), Pinned: r.FormValue("pinned") == "1",
@@ -481,7 +462,7 @@ func (a *App) handleCreateLinkPage(w http.ResponseWriter, r *http.Request) {
 	a.store.mu.Lock()
 	defer a.store.mu.Unlock()
 	if err := a.validateLinkRequest(&req); err != nil {
-		link := Link{Name: req.Name, URL: req.URL, InternalURL: req.InternalURL, Description: req.Description, CategoryID: req.CategoryID, Tags: req.Tags, Aliases: req.Aliases, Color: req.Color, IconURL: req.IconURL, Pinned: req.Pinned}
+		link := Link{Name: req.Name, URL: req.URL, Description: req.Description, CategoryID: req.CategoryID, Tags: req.Tags, Aliases: req.Aliases, Color: req.Color, IconURL: req.IconURL, Pinned: req.Pinned}
 		a.store.mu.Unlock()
 		a.renderLinkForm(w, r, link, true, err.Error())
 		a.store.mu.Lock()
@@ -495,7 +476,7 @@ func (a *App) handleCreateLinkPage(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	a.store.data.Links = append(a.store.data.Links, Link{
-		ID: newID("link-"), Name: req.Name, URL: req.URL, InternalURL: req.InternalURL,
+		ID: newID("link-"), Name: req.Name, URL: req.URL,
 		Description: req.Description, CategoryID: req.CategoryID, Tags: req.Tags, Aliases: req.Aliases,
 		Color: req.Color, IconURL: req.IconURL, Pinned: req.Pinned, SortOrder: maxOrder + 10,
 		CreatedAt: now, UpdatedAt: now,
@@ -513,7 +494,7 @@ func (a *App) handleUpdateLinkPage(w http.ResponseWriter, r *http.Request) {
 	a.store.mu.Lock()
 	defer a.store.mu.Unlock()
 	if err := a.validateLinkRequest(&req); err != nil {
-		link := Link{ID: id, Name: req.Name, URL: req.URL, InternalURL: req.InternalURL, Description: req.Description, CategoryID: req.CategoryID, Tags: req.Tags, Aliases: req.Aliases, Color: req.Color, IconURL: req.IconURL, Pinned: req.Pinned}
+		link := Link{ID: id, Name: req.Name, URL: req.URL, Description: req.Description, CategoryID: req.CategoryID, Tags: req.Tags, Aliases: req.Aliases, Color: req.Color, IconURL: req.IconURL, Pinned: req.Pinned}
 		a.store.mu.Unlock()
 		a.renderLinkForm(w, r, link, false, err.Error())
 		a.store.mu.Lock()
@@ -522,7 +503,7 @@ func (a *App) handleUpdateLinkPage(w http.ResponseWriter, r *http.Request) {
 	for i := range a.store.data.Links {
 		if a.store.data.Links[i].ID == id {
 			l := &a.store.data.Links[i]
-			l.Name, l.URL, l.InternalURL = req.Name, req.URL, req.InternalURL
+			l.Name, l.URL = req.Name, req.URL
 			l.Description, l.CategoryID = req.Description, req.CategoryID
 			l.Tags, l.Aliases, l.Color, l.IconURL, l.Pinned = req.Tags, req.Aliases, req.Color, req.IconURL, req.Pinned
 			l.UpdatedAt = time.Now()
@@ -567,7 +548,6 @@ func (a *App) handlePinLinkPage(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) handleOpenLinkPage(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	mode := r.URL.Query().Get("addressMode")
 	a.store.mu.Lock()
 	defer a.store.mu.Unlock()
 	for i := range a.store.data.Links {
@@ -576,9 +556,6 @@ func (a *App) handleOpenLinkPage(w http.ResponseWriter, r *http.Request) {
 			a.store.data.Links[i].LastOpenedAt = time.Now()
 			_ = a.store.saveLocked()
 			target := a.store.data.Links[i].URL
-			if mode == "internal" && a.store.data.Links[i].InternalURL != "" {
-				target = a.store.data.Links[i].InternalURL
-			}
 			http.Redirect(w, r, target, http.StatusSeeOther)
 			return
 		}
@@ -589,7 +566,7 @@ func (a *App) handleOpenLinkPage(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleMetadataPage(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	req := linkFromForm(r)
-	link := Link{ID: id, Name: req.Name, URL: req.URL, InternalURL: req.InternalURL, Description: req.Description, CategoryID: req.CategoryID, Tags: req.Tags, Aliases: req.Aliases, Color: req.Color, IconURL: req.IconURL, Pinned: req.Pinned}
+	link := Link{ID: id, Name: req.Name, URL: req.URL, Description: req.Description, CategoryID: req.CategoryID, Tags: req.Tags, Aliases: req.Aliases, Color: req.Color, IconURL: req.IconURL, Pinned: req.Pinned}
 	meta, err := fetchMetadata(r.Context(), req.URL)
 	if err != nil {
 		a.renderLinkForm(w, r, link, id == "", err.Error())
@@ -734,7 +711,7 @@ func (a *App) handleSettingsPage(w http.ResponseWriter, r *http.Request) {
 func (a *App) handleUpdateSettingsPage(w http.ResponseWriter, r *http.Request) {
 	settings := Settings{
 		Title: strings.TrimSpace(r.FormValue("title")), Theme: r.FormValue("theme"),
-		Density: r.FormValue("density"), AddressMode: r.FormValue("addressMode"),
+		Density: r.FormValue("density"),
 	}
 	if settings.Title == "" {
 		settings.Title = "私人导航站"
@@ -745,10 +722,6 @@ func (a *App) handleUpdateSettingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if settings.Density != "comfortable" && settings.Density != "compact" {
 		redirectErr(w, r, "/settings", "布局设置不正确")
-		return
-	}
-	if settings.AddressMode != "public" && settings.AddressMode != "internal" {
-		redirectErr(w, r, "/settings", "地址模式设置不正确")
 		return
 	}
 	engines, err := parseEnginesText(r.FormValue("searchEngines"))

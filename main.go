@@ -74,7 +74,6 @@ type Link struct {
 	ID           string    `json:"id"`
 	Name         string    `json:"name"`
 	URL          string    `json:"url"`
-	InternalURL  string    `json:"internalUrl,omitempty"`
 	Description  string    `json:"description,omitempty"`
 	CategoryID   string    `json:"categoryId,omitempty"`
 	Tags         []string  `json:"tags,omitempty"`
@@ -96,10 +95,9 @@ type SearchEngine struct {
 }
 
 type Settings struct {
-	Theme       string `json:"theme"`
-	Density     string `json:"density"`
-	AddressMode string `json:"addressMode"`
-	Title       string `json:"title"`
+	Theme   string `json:"theme"`
+	Density string `json:"density"`
+	Title   string `json:"title"`
 }
 
 type Session struct {
@@ -155,7 +153,7 @@ func defaultData() Data {
 			{Prefix: "yt", Name: "YouTube", Template: "https://www.youtube.com/results?search_query={q}"},
 			{Prefix: "d", Name: "DuckDuckGo", Template: "https://duckduckgo.com/?q={q}"},
 		},
-		Settings: Settings{Theme: "system", Density: "comfortable", AddressMode: "public", Title: "私人导航站"},
+		Settings: Settings{Theme: "system", Density: "comfortable", Title: "私人导航站"},
 		Sessions: map[string]Session{},
 	}
 }
@@ -199,9 +197,6 @@ func loadStore(path string) (*Store, error) {
 	}
 	if d.Settings.Density == "" {
 		d.Settings.Density = "comfortable"
-	}
-	if d.Settings.AddressMode == "" {
-		d.Settings.AddressMode = "public"
 	}
 	d.Version = 1
 	s.data = d
@@ -602,7 +597,6 @@ func (a *App) handleState(w http.ResponseWriter, r *http.Request) {
 type linkRequest struct {
 	Name        string   `json:"name"`
 	URL         string   `json:"url"`
-	InternalURL string   `json:"internalUrl"`
 	Description string   `json:"description"`
 	CategoryID  string   `json:"categoryId"`
 	Tags        []string `json:"tags"`
@@ -621,12 +615,6 @@ func (a *App) validateLinkRequest(req *linkRequest) error {
 	req.URL, err = normalizeURL(req.URL)
 	if err != nil {
 		return err
-	}
-	if strings.TrimSpace(req.InternalURL) != "" {
-		req.InternalURL, err = normalizeURL(req.InternalURL)
-		if err != nil {
-			return fmt.Errorf("内网地址：%w", err)
-		}
 	}
 	if strings.TrimSpace(req.IconURL) != "" {
 		req.IconURL, err = normalizeURL(req.IconURL)
@@ -677,7 +665,7 @@ func (a *App) handleCreateLink(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	link := Link{
-		ID: newID("link-"), Name: req.Name, URL: req.URL, InternalURL: req.InternalURL,
+		ID: newID("link-"), Name: req.Name, URL: req.URL,
 		Description: req.Description, CategoryID: req.CategoryID, Tags: req.Tags, Aliases: req.Aliases,
 		Color: req.Color, IconURL: req.IconURL, Pinned: req.Pinned, SortOrder: maxOrder + 10,
 		CreatedAt: now, UpdatedAt: now,
@@ -707,7 +695,7 @@ func (a *App) handleUpdateLink(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		l := &a.store.data.Links[i]
-		l.Name, l.URL, l.InternalURL = req.Name, req.URL, req.InternalURL
+		l.Name, l.URL = req.Name, req.URL
 		l.Description, l.CategoryID = req.Description, req.CategoryID
 		l.Tags, l.Aliases, l.Color, l.IconURL, l.Pinned = req.Tags, req.Aliases, req.Color, req.IconURL, req.Pinned
 		l.UpdatedAt = time.Now()
@@ -887,10 +875,6 @@ func (a *App) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Settings.Density != "comfortable" && req.Settings.Density != "compact" {
 		writeError(w, http.StatusBadRequest, "布局密度设置不正确")
-		return
-	}
-	if req.Settings.AddressMode != "public" && req.Settings.AddressMode != "internal" {
-		writeError(w, http.StatusBadRequest, "地址模式设置不正确")
 		return
 	}
 	req.Settings.Title = strings.TrimSpace(req.Settings.Title)

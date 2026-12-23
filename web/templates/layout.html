@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#4f46e5">
   <meta name="csrf-token" content="{{.CSRFToken}}">
-  <title>{{.PageTitle}} · {{.Settings.Title}}</title>
+  <title>{{if eq .PageTitle "登录"}}登录{{else}}{{.PageTitle}} · {{.Settings.Title}}{{end}}</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icon.svg?v={{.AssetVersion}}" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/app.css?v={{.AssetVersion}}">

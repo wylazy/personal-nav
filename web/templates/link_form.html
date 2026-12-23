@@ -15,7 +15,6 @@
         <label>分类<select name="categoryId"><option value="">未分类</option>{{range .Categories}}<option value="{{.ID}}" {{if eq .ID $.Link.CategoryID}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
         <label>颜色<input name="color" type="color" value="{{if .Link.Color}}{{.Link.Color}}{{else}}#4f46e5{{end}}"></label>
       </div>
-      <label>内网地址（可选）<input name="internalUrl" value="{{.Link.InternalURL}}" placeholder="http://192.168.1.10:8080"></label>
       <label>标签（逗号分隔）<input name="tags" value="{{join .Link.Tags ", "}}" placeholder="云盘, 文件, drive"></label>
       <label>别名 / 快捷词（逗号分隔）<input name="aliases" value="{{join .Link.Aliases ", "}}" placeholder="gh, mail, panel"></label>
       <label>图标网址（可选）<input name="iconUrl" value="{{.Link.IconURL}}" placeholder="https://example.com/favicon.ico"></label>

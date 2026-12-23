@@ -11,7 +11,6 @@
         <label>主题<select name="theme"><option value="system" {{if eq .Settings.Theme "system"}}selected{{end}}>跟随系统</option><option value="light" {{if eq .Settings.Theme "light"}}selected{{end}}>浅色</option><option value="dark" {{if eq .Settings.Theme "dark"}}selected{{end}}>深色</option></select></label>
         <label>布局<select name="density"><option value="comfortable" {{if eq .Settings.Density "comfortable"}}selected{{end}}>宽松</option><option value="compact" {{if eq .Settings.Density "compact"}}selected{{end}}>紧凑</option></select></label>
       </div>
-      <label>默认地址模式<select name="addressMode"><option value="public" {{if eq .Settings.AddressMode "public"}}selected{{end}}>公网地址</option><option value="internal" {{if eq .Settings.AddressMode "internal"}}selected{{end}}>内网地址</option></select></label>
       <label>搜索引擎命令<textarea name="searchEngines" rows="6" spellcheck="false">{{.EnginesText}}</textarea><small>每行：前缀|名称|网址模板，模板中用 {q} 表示关键词。</small></label>
       <div class="row"><button class="btn primary" type="submit">保存设置</button></div>
     </form>

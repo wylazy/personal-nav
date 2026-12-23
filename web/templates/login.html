@@ -2,7 +2,7 @@
 <main class="auth-wrap">
   <section class="auth-card">
     <div class="logo">⌘</div>
-    <h1>{{if .SetupRequired}}创建管理员账号{{else}}登录{{.Settings.Title}}{{end}}</h1>
+    <h1>{{if .SetupRequired}}创建管理员账号{{else}}登录{{end}}</h1>
     <p class="muted">{{if .SetupRequired}}首次使用，请设置单用户用户名和密码。{{else}}输入用户名和密码继续。{{end}}</p>
     {{if .Error}}<p class="error" role="alert">{{.Error}}</p>{{end}}
     <form method="post" action="{{if .SetupRequired}}/setup{{else}}/login{{end}}">
