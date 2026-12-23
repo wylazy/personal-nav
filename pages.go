@@ -78,6 +78,8 @@ type settingsView struct {
 
 type importExportView struct {
 	baseView
+	Backups   []backupInfo
+	BackupDir string
 }
 
 func (a *App) base(r *http.Request, title, active string) baseView {
@@ -790,7 +792,13 @@ func (a *App) handleChangePasswordPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleImportExportPage(w http.ResponseWriter, r *http.Request) {
-	renderPage(w, "import_export.html", importExportView{baseView: a.base(r, "导入导出", "import")})
+	a.store.mu.Lock()
+	backups := a.store.listBackupsLocked()
+	backupDir := a.store.backupDir()
+	a.store.mu.Unlock()
+	renderPage(w, "import_export.html", importExportView{
+		baseView: a.base(r, "导入导出", "import"), Backups: backups, BackupDir: backupDir,
+	})
 }
 
 func (a *App) handleImportPage(w http.ResponseWriter, r *http.Request) {

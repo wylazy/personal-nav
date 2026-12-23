@@ -128,9 +128,10 @@ type Data struct {
 }
 
 type Store struct {
-	mu   sync.Mutex
-	path string
-	data Data
+	mu             sync.Mutex
+	path           string
+	data           Data
+	suppressBackup bool
 }
 
 type loginAttempt struct {
@@ -217,6 +218,7 @@ func loadStore(path string) (*Store, error) {
 }
 
 func (s *Store) saveLocked() error {
+	s.backupBeforeImportantChangeLocked()
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
 		return err
 	}
@@ -939,6 +941,7 @@ func (a *App) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {
 type exportData struct {
 	Version       int            `json:"version"`
 	ExportedAt    time.Time      `json:"exportedAt"`
+	Reason        string         `json:"reason,omitempty"`
 	Categories    []Category     `json:"categories"`
 	Links         []Link         `json:"links"`
 	SearchEngines []SearchEngine `json:"searchEngines"`
@@ -1259,6 +1262,10 @@ func (a *App) routes() http.Handler {
 	mux.HandleFunc("GET /import-export", a.requirePageAuth(a.handleImportExportPage))
 	mux.HandleFunc("POST /import", a.requirePageAuth(a.handleImportPage))
 	mux.HandleFunc("GET /export", a.requirePageAuth(a.handleExport))
+	mux.HandleFunc("POST /backups", a.requirePageAuth(a.handleCreateBackupPage))
+	mux.HandleFunc("GET /backups/{name}/download", a.requirePageAuth(a.handleDownloadBackupPage))
+	mux.HandleFunc("POST /backups/{name}/restore", a.requirePageAuth(a.handleRestoreBackupPage))
+	mux.HandleFunc("POST /backups/{name}/delete", a.requirePageAuth(a.handleDeleteBackupPage))
 
 	static, err := fs.Sub(webFS, "web")
 	if err != nil {
@@ -1353,6 +1360,7 @@ func main() {
 
 	app := &App{store: store, cookieSecure: envBool("NAV_COOKIE_SECURE"), attempts: map[string]*loginAttempt{}, healthChecking: map[string]bool{}}
 	app.startHealthMonitor(context.Background())
+	app.startBackupLoop(context.Background())
 	server := &http.Server{
 		Addr: *addr, Handler: app.routes(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
