@@ -62,6 +62,17 @@ GOOS=linux GOARCH=arm64 go build -trimpath -ldflags='-s -w' -o private-nav-linux
 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o private-nav.exe .
 ```
 
+## 自动发布 Release
+
+推送 `vX.Y.Z` 格式的 tag 后，GitHub Actions 会自动运行 `go vet` 和 `go test`，构建 Linux amd64/arm64 二进制、生成 `SHA256SUMS.txt`，并创建对应的 GitHub Release：
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+也可以在 GitHub 仓库的 **Actions → Release → Run workflow** 中手动输入版本号发布。带后缀的版本（例如 `v1.0.0-beta.1`）会发布为 prerelease。重复运行同一版本时，会覆盖该 Release 中同名的二进制和校验文件。
+
 ## 配置
 
 | 参数 / 环境变量 | 默认值 | 说明 |
