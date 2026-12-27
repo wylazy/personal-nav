@@ -41,7 +41,7 @@ NAV_USERNAME=admin NAV_PASSWORD='请换成强密码' ./private-nav
 
 ## 从源码构建
 
-需要 Go 1.23 或更高版本：
+需要 Go 1.27 或更高版本：
 
 ```bash
 go test ./...
